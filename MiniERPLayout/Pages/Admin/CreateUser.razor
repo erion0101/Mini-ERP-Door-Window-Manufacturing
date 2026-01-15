@@ -1,0 +1,249 @@
+@page "/admin/users/create"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Create User - MiniERP</PageTitle>
+
+<div class="page-container">
+    <div class="page-header mb-4">
+        <h2>Create New User</h2>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <EditForm Model="@createUserRequest" OnValidSubmit="@HandleSubmit">
+                <DataAnnotationsValidator />
+                
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">First Name *</label>
+                        <InputText @bind-Value="createUserRequest.FirstName" class="form-control" />
+                        <ValidationMessage For="@(() => createUserRequest.FirstName)" />
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Last Name *</label>
+                        <InputText @bind-Value="createUserRequest.LastName" class="form-control" />
+                        <ValidationMessage For="@(() => createUserRequest.LastName)" />
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Email *</label>
+                        <InputText type="email" @bind-Value="createUserRequest.Email" class="form-control" />
+                        <ValidationMessage For="@(() => createUserRequest.Email)" />
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Password *</label>
+                        <InputText type="password" @bind-Value="createUserRequest.Password" class="form-control" />
+                        <ValidationMessage For="@(() => createUserRequest.Password)" />
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Role *</label>
+                        <InputSelect @bind-Value="selectedRoleId" class="form-select">
+                            <option value="">Select a role</option>
+                            @foreach (var role in availableRoles)
+                            {
+                                <option value="@role.Id">@role.Name</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => selectedRoleId)" />
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Salary</label>
+                        <InputNumber @bind-Value="salaryValue" class="form-control" />
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger">@errorMessage</div>
+                }
+
+                @if (!string.IsNullOrEmpty(successMessage))
+                {
+                    <div class="alert alert-success">@successMessage</div>
+                }
+
+                <div class="d-flex justify-content-end gap-2 mt-4">
+                    <button type="button" class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                        @if (isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        Create User
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    private CreateUserRequest createUserRequest = new();
+    private List<RoleDto> availableRoles = new();
+    private Guid? selectedRoleId;
+    private decimal? salaryValue;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isSubmitting = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRoles();
+    }
+
+    private async Task LoadRoles()
+    {
+        var response = await ApiService.GetAsync<ApiResult<List<RoleDto>>>("/api/User/GetAllRoles");
+        
+        if (response?.IsSuccess == true && response.Value != null)
+        {
+            availableRoles = response.Value;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (!selectedRoleId.HasValue)
+        {
+            errorMessage = "Please select a role";
+            return;
+        }
+
+        isSubmitting = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            createUserRequest.RoleId = selectedRoleId.Value;
+            createUserRequest.Salary = salaryValue ?? 0;
+
+            var response = await ApiService.PostAsync<CreateUserRequest, ApiResult<AuthResultDto>>(
+                "/api/Auth/RegisterEmployee",
+                createUserRequest
+            );
+
+            if (response?.IsSuccess == true)
+            {
+                successMessage = "User created successfully!";
+                await Task.Delay(1500);
+                Navigation.NavigateTo("/admin/users");
+            }
+            else
+            {
+                errorMessage = response?.Error ?? "Failed to create user";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/admin/users");
+    }
+}
+
+<style>
+    .page-container {
+        max-width: 900px;
+        margin: 0 auto;
+    }
+
+    .page-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1f2937;
+    }
+
+    .card {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    .card-body {
+        padding: 2rem;
+    }
+
+    .form-label {
+        font-weight: 500;
+        color: #374151;
+        margin-bottom: 0.5rem;
+    }
+
+    .form-control, .form-select {
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        padding: 0.5rem 0.75rem;
+    }
+
+    .form-control:focus, .form-select:focus {
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .alert {
+        padding: 0.75rem 1rem;
+        border-radius: 6px;
+        margin-bottom: 1rem;
+    }
+
+    .alert-danger {
+        background-color: #fee2e2;
+        border: 1px solid #fca5a5;
+        color: #991b1b;
+    }
+
+    .alert-success {
+        background-color: #d1fae5;
+        border: 1px solid #6ee7b7;
+        color: #065f46;
+    }
+
+    .btn {
+        padding: 0.5rem 1rem;
+        border-radius: 6px;
+        font-weight: 500;
+        transition: all 0.2s;
+    }
+
+    .btn-primary {
+        background-color: #3b82f6;
+        border-color: #3b82f6;
+        color: white;
+    }
+
+    .btn-primary:hover {
+        background-color: #2563eb;
+        border-color: #2563eb;
+    }
+
+    .btn-secondary {
+        background-color: #6b7280;
+        border-color: #6b7280;
+        color: white;
+    }
+
+    .btn-secondary:hover {
+        background-color: #4b5563;
+        border-color: #4b5563;
+    }
+</style>

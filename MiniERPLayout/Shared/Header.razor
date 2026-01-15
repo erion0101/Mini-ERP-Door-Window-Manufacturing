@@ -1,0 +1,124 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@inject NavigationManager Navigation
+@inject TokenStorageService TokenStorage
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ApiAuthService ApiAuthService
+
+<AuthorizeView>
+    <Authorized>
+        <div class="header-container">
+            <div class="d-flex align-items-center justify-content-between w-100">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="logo-container">
+                        <span class="logo-text">M</span>
+                    </div>
+                    <div>
+                        <h5 class="mb-0 fw-bold">MiniERP</h5>
+                        <small class="text-muted">Door & Window Manufacturing</small>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-3">
+                    @{
+                        var roleClaim = context.User.Claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.Role);
+                        var role = roleClaim?.Value ?? "User";
+                        var emailClaim = context.User.Claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.Email || c.Type == "email");
+                        var nameClaim = context.User.Claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.Name || c.Type == "name");
+                        var firstNameClaim = context.User.Claims.FirstOrDefault(c => c.Type == "FirstName" || c.Type == "firstname");
+                        var lastNameClaim = context.User.Claims.FirstOrDefault(c => c.Type == "LastName" || c.Type == "lastname");
+
+                        var userRole = Enum.TryParse<MiniERPLayout.Models.UserRole>(role, true, out var parsedRole) ? parsedRole : MiniERPLayout.Models.UserRole.Worker;
+                        var fullName = !string.IsNullOrEmpty(firstNameClaim?.Value) && !string.IsNullOrEmpty(lastNameClaim?.Value)
+                            ? $"{firstNameClaim.Value} {lastNameClaim.Value}"
+                            : nameClaim?.Value ?? emailClaim?.Value ?? "User";
+                    }
+
+                    <span class="@MiniERPLayout.Models.RoleHelper.GetRoleColorClass(userRole)">
+                        @role
+                    </span>
+                    <div class="user-info">
+                        <strong>@fullName</strong>
+                        <small class="d-block text-muted">@(emailClaim?.Value ?? "")</small>
+                    </div>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="Logout">
+                        Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private async Task Logout()
+    {
+        await ApiAuthService.LogoutAsync();
+        if (AuthenticationStateProvider is JwtAuthenticationStateProvider jwtAuthProvider)
+        {
+            jwtAuthProvider.NotifyUserLogout();
+        }
+        Navigation.NavigateTo("/");
+    }
+}
+
+<style>
+    .header-container {
+        width: 100%;
+        padding: 1rem 2rem;
+    }
+
+    .logo-container {
+        width: 48px;
+        height: 48px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .logo-text {
+        color: white;
+        font-size: 1.5rem;
+        font-weight: bold;
+    }
+
+    .user-info {
+        text-align: right;
+    }
+
+    .user-info strong {
+        display: block;
+        color: #1f2937;
+        font-size: 0.9rem;
+    }
+
+    .user-info small {
+        font-size: 0.75rem;
+    }
+
+    .btn {
+        padding: 0.375rem 0.75rem;
+        border-radius: 6px;
+        font-weight: 500;
+        transition: all 0.2s;
+        cursor: pointer;
+        border: 1px solid;
+        background: transparent;
+    }
+
+    .btn-sm {
+        padding: 0.25rem 0.5rem;
+        font-size: 0.875rem;
+    }
+
+    .btn-outline-danger {
+        color: #dc3545;
+        border-color: #dc3545;
+    }
+
+    .btn-outline-danger:hover {
+        background-color: #dc3545;
+        color: white;
+    }
+</style>

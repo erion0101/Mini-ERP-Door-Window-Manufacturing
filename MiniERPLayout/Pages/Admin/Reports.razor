@@ -1,0 +1,757 @@
+@page "/admin/reports"
+@using Microsoft.AspNetCore.Authorization
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin,Manager")]
+@inject ApiService ApiService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Reports - MiniERP</PageTitle>
+
+<div class="page-container">
+    <div class="page-header mb-4">
+        <div>
+            <h2>Reports & Analytics</h2>
+            <p class="text-muted">View system reports and analytics</p>
+        </div>
+        <div class="header-actions">
+            <button class="btn btn-secondary me-2" @onclick="PrintReport">
+                <span>🖨️</span> Print Report
+            </button>
+            <button class="btn btn-primary me-2" @onclick="ExportToPDF">
+                <span>📄</span> Export PDF
+            </button>
+            <button class="btn btn-primary" @onclick="RefreshReports">
+                <span>🔄</span> Refresh
+            </button>
+        </div>
+    </div>
+
+    <div id="report-content">
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2 text-muted">Loading reports...</p>
+        </div>
+    }
+    else
+    {
+        <!-- Summary Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3 mb-3">
+                <div class="stat-card stat-card-primary">
+                    <div class="stat-icon">💰</div>
+                    <div class="stat-content">
+                        <div class="stat-label">Total Revenue</div>
+                        <div class="stat-value">@totalRevenue.ToString("C")</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="stat-card stat-card-success">
+                    <div class="stat-icon">📦</div>
+                    <div class="stat-content">
+                        <div class="stat-label">Total Orders</div>
+                        <div class="stat-value">@totalOrders</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="stat-card stat-card-warning">
+                    <div class="stat-icon">⚙️</div>
+                    <div class="stat-content">
+                        <div class="stat-label">In Production</div>
+                        <div class="stat-value">@inProductionCount</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="stat-card stat-card-danger">
+                    <div class="stat-icon">⚠️</div>
+                    <div class="stat-content">
+                        <div class="stat-label">Low Stock Items</div>
+                        <div class="stat-value">@lowStockCount</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sales Report -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5>📊 Sales Report</h5>
+            </div>
+            <div class="card-body">
+                <div class="row mb-3">
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Total Orders</div>
+                            <div class="metric-value">@totalOrders</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Total Revenue</div>
+                            <div class="metric-value">@totalRevenue.ToString("C")</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Average Order Value</div>
+                            <div class="metric-value">@(totalOrders > 0 ? (totalRevenue / totalOrders).ToString("C") : "$0.00")</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Completed Orders</div>
+                            <div class="metric-value">@completedOrdersCount</div>
+                        </div>
+                    </div>
+                </div>
+
+                <h6 class="mb-3">Orders by Status</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Status</th>
+                                <th>Count</th>
+                                <th>Revenue</th>
+                                <th>Percentage</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var statusGroup in ordersByStatus)
+                            {
+                                <tr>
+                                    <td>
+                                        <span class="badge @GetStatusBadgeClass(statusGroup.Status)">@statusGroup.Status</span>
+                                    </td>
+                                    <td>@statusGroup.Count</td>
+                                    <td>@statusGroup.Revenue.ToString("C")</td>
+                                    <td>
+                                        <div class="progress" style="height: 20px;">
+                                            <div class="progress-bar" role="progressbar" 
+                                                 style="width: @statusGroup.Percentage%"
+                                                 aria-valuenow="@statusGroup.Percentage" 
+                                                 aria-valuemin="0" 
+                                                 aria-valuemax="100">
+                                                @statusGroup.Percentage.ToString("F1")%
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <h6 class="mt-4 mb-3">Top 5 Customers by Revenue</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Customer Name</th>
+                                <th>Orders</th>
+                                <th>Total Revenue</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (topCustomers.Any())
+                            {
+                                @foreach (var customer in topCustomers)
+                                {
+                                    <tr>
+                                        <td>@customer.CustomerName</td>
+                                        <td>@customer.OrderCount</td>
+                                        <td>@customer.TotalRevenue.ToString("C")</td>
+                                    </tr>
+                                }
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td colspan="3" class="text-center text-muted">No customer data available</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Production Report -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5>⚙️ Production Report</h5>
+            </div>
+            <div class="card-body">
+                <div class="row mb-3">
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Created</div>
+                            <div class="metric-value">@ordersByStatus.FirstOrDefault(s => s.Status == "Created")?.Count ?? 0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Approved</div>
+                            <div class="metric-value">@ordersByStatus.FirstOrDefault(s => s.Status == "Approved")?.Count ?? 0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">In Production</div>
+                            <div class="metric-value">@inProductionCount</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Delivered</div>
+                            <div class="metric-value">@ordersByStatus.FirstOrDefault(s => s.Status == "Delivered")?.Count ?? 0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <h6 class="mb-3">Production Metrics</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Metric</th>
+                                <th>Value</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Production Completion Rate</td>
+                                <td>
+                                    @{
+                                        var completionRate = totalOrders > 0 ? (completedOrdersCount * 100.0 / totalOrders) : 0;
+                                    }
+                                    <div class="progress" style="height: 25px;">
+                                        <div class="progress-bar bg-success" role="progressbar" 
+                                             style="width: @completionRate%"
+                                             aria-valuenow="@completionRate" 
+                                             aria-valuemin="0" 
+                                             aria-valuemax="100">
+                                            @completionRate.ToString("F1")%
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>Orders in Production Pipeline</td>
+                                <td>@inProductionCount / @totalOrders (@((totalOrders > 0 ? (inProductionCount * 100.0 / totalOrders) : 0).ToString("F1"))%)</td>
+                            </tr>
+                            <tr>
+                                <td>Pending Orders</td>
+                                <td>@(ordersByStatus.FirstOrDefault(s => s.Status == "Created")?.Count ?? 0)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stock Report -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5>📦 Stock & Inventory Report</h5>
+            </div>
+            <div class="card-body">
+                <div class="row mb-3">
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Total Materials</div>
+                            <div class="metric-value">@totalMaterials</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Total Stock Value</div>
+                            <div class="metric-value">@totalStockValue.ToString("C")</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Low Stock Items</div>
+                            <div class="metric-value text-danger">@lowStockCount</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <div class="metric-label">Active Materials</div>
+                            <div class="metric-value">@activeMaterialsCount</div>
+                        </div>
+                    </div>
+                </div>
+
+                @if (lowStockMaterials.Any())
+                {
+                    <div class="alert alert-warning">
+                        <strong>⚠️ Low Stock Alert:</strong> The following materials are below minimum stock level:
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Material Name</th>
+                                    <th>Category</th>
+                                    <th>Current Stock</th>
+                                    <th>Minimum Level</th>
+                                    <th>Unit</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var material in lowStockMaterials)
+                                {
+                                    <tr>
+                                        <td>@material.Name</td>
+                                        <td>@material.CategoryName</td>
+                                        <td>@material.StockQuantity</td>
+                                        <td>@(material.MinimumStockLevel ?? 0)</td>
+                                        <td>@material.Unit</td>
+                                        <td>
+                                            <span class="badge bg-danger">Low Stock</span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-success">
+                        ✅ All materials are above minimum stock levels.
+                    </div>
+                }
+
+                <h6 class="mt-4 mb-3">Stock by Category</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th>Materials</th>
+                                <th>Total Stock Value</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var category in stockByCategory)
+                            {
+                                <tr>
+                                    <td>@category.CategoryName</td>
+                                    <td>@category.MaterialCount</td>
+                                    <td>@category.TotalValue.ToString("C")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+    </div>
+</div>
+
+@code {
+    private List<OrderDto> orders = new();
+    private List<MaterialDto> materials = new();
+    private bool isLoading = false;
+
+    // Calculated values
+    private int totalOrders = 0;
+    private decimal totalRevenue = 0;
+    private int completedOrdersCount = 0;
+    private int inProductionCount = 0;
+    private int totalMaterials = 0;
+    private decimal totalStockValue = 0;
+    private int lowStockCount = 0;
+    private int activeMaterialsCount = 0;
+
+    private List<StatusGroup> ordersByStatus = new();
+    private List<CustomerRevenue> topCustomers = new();
+    private List<MaterialDto> lowStockMaterials = new();
+    private List<CategoryStock> stockByCategory = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadReports();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Ensure the script is loaded
+            await JSRuntime.InvokeVoidAsync("eval", "if (typeof window.reportsPrint === 'undefined') { console.warn('reportsPrint.js not loaded'); }");
+        }
+    }
+
+    private async Task RefreshReports()
+    {
+        await LoadReports();
+    }
+
+    private async Task PrintReport()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("reportsPrint.printReport", "report-content");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error printing report: {ex.Message}");
+        }
+    }
+
+    private async Task ExportToPDF()
+    {
+        try
+        {
+            var fileName = $"MiniERP_Reports_{DateTime.Now:yyyyMMdd_HHmmss}";
+            await JSRuntime.InvokeVoidAsync("reportsPrint.exportToPDF", "report-content", fileName);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error exporting PDF: {ex.Message}");
+        }
+    }
+
+    private async Task LoadReports()
+    {
+        isLoading = true;
+        try
+        {
+            await Task.WhenAll(LoadOrders(), LoadMaterials());
+            CalculateReports();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading reports: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadOrders()
+    {
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResult<List<OrderDto>>>("/api/Order/GetAllOrders");
+            if (response?.IsSuccess == true && response.Value != null)
+            {
+                orders = response.Value;
+            }
+        }
+        catch
+        {
+            orders = new List<OrderDto>();
+        }
+    }
+
+    private async Task LoadMaterials()
+    {
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResult<List<MaterialDto>>>("/api/Material/GetAllMaterials");
+            if (response?.IsSuccess == true && response.Value != null)
+            {
+                materials = response.Value;
+            }
+        }
+        catch
+        {
+            materials = new List<MaterialDto>();
+        }
+    }
+
+    private void CalculateReports()
+    {
+        // Sales calculations
+        totalOrders = orders.Count;
+        totalRevenue = orders.Sum(o => o.TotalAmount);
+        completedOrdersCount = orders.Count(o => o.Status == "Closed" || o.Status == "Delivered");
+        inProductionCount = orders.Count(o => o.Status == "InProduction");
+
+        // Orders by status
+        ordersByStatus = orders
+            .GroupBy(o => o.Status)
+            .Select(g => new StatusGroup
+            {
+                Status = g.Key,
+                Count = g.Count(),
+                Revenue = g.Sum(o => o.TotalAmount),
+                Percentage = totalOrders > 0 ? (g.Count() * 100.0 / totalOrders) : 0
+            })
+            .OrderByDescending(s => s.Revenue)
+            .ToList();
+
+        // Top customers
+        topCustomers = orders
+            .GroupBy(o => o.CustomerName)
+            .Select(g => new CustomerRevenue
+            {
+                CustomerName = g.Key,
+                OrderCount = g.Count(),
+                TotalRevenue = g.Sum(o => o.TotalAmount)
+            })
+            .OrderByDescending(c => c.TotalRevenue)
+            .Take(5)
+            .ToList();
+
+        // Stock calculations
+        totalMaterials = materials.Count;
+        activeMaterialsCount = materials.Count(m => m.IsActive);
+        totalStockValue = materials
+            .Where(m => m.PurchasePrice.HasValue)
+            .Sum(m => m.StockQuantity * m.PurchasePrice.Value);
+
+        // Low stock materials
+        lowStockMaterials = materials
+            .Where(m => m.MinimumStockLevel.HasValue && m.StockQuantity < m.MinimumStockLevel.Value)
+            .OrderBy(m => m.StockQuantity)
+            .ToList();
+        lowStockCount = lowStockMaterials.Count;
+
+        // Stock by category
+        stockByCategory = materials
+            .Where(m => m.IsActive && m.CategoryName != null)
+            .GroupBy(m => m.CategoryName ?? "Unknown")
+            .Select(g => new CategoryStock
+            {
+                CategoryName = g.Key,
+                MaterialCount = g.Count(),
+                TotalValue = g.Where(m => m.PurchasePrice.HasValue)
+                    .Sum(m => m.StockQuantity * m.PurchasePrice.Value)
+            })
+            .OrderByDescending(c => c.TotalValue)
+            .ToList();
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status.ToLower() switch
+        {
+            "created" => "bg-secondary",
+            "approved" => "bg-info",
+            "inproduction" => "bg-warning",
+            "delivered" => "bg-success",
+            "closed" => "bg-dark",
+            _ => "bg-secondary"
+        };
+    }
+
+    private class StatusGroup
+    {
+        public string Status { get; set; } = string.Empty;
+        public int Count { get; set; }
+        public decimal Revenue { get; set; }
+        public double Percentage { get; set; }
+    }
+
+    private class CustomerRevenue
+    {
+        public string CustomerName { get; set; } = string.Empty;
+        public int OrderCount { get; set; }
+        public decimal TotalRevenue { get; set; }
+    }
+
+    private class CategoryStock
+    {
+        public string CategoryName { get; set; } = string.Empty;
+        public int MaterialCount { get; set; }
+        public decimal TotalValue { get; set; }
+    }
+}
+
+<style>
+    .page-container {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 1rem;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .page-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1f2937;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-card {
+        background: white;
+        border-radius: 8px;
+        padding: 1.5rem;
+        display: flex;
+        align-items: center;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        border-left: 4px solid;
+    }
+
+    .stat-card-primary {
+        border-left-color: #3b82f6;
+    }
+
+    .stat-card-success {
+        border-left-color: #10b981;
+    }
+
+    .stat-card-warning {
+        border-left-color: #f59e0b;
+    }
+
+    .stat-card-danger {
+        border-left-color: #ef4444;
+    }
+
+    .stat-icon {
+        font-size: 2.5rem;
+        margin-right: 1rem;
+    }
+
+    .stat-label {
+        font-size: 0.875rem;
+        color: #6b7280;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: #1f2937;
+    }
+
+    .card {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        margin-bottom: 1.5rem;
+    }
+
+    .card-header {
+        padding: 1rem 1.5rem;
+        border-bottom: 1px solid #e5e7eb;
+        background-color: #f9fafb;
+    }
+
+    .card-header h5 {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: #1f2937;
+    }
+
+    .card-body {
+        padding: 1.5rem;
+    }
+
+    .metric-box {
+        padding: 1rem;
+        background-color: #f9fafb;
+        border-radius: 6px;
+        text-align: center;
+    }
+
+    .metric-label {
+        font-size: 0.875rem;
+        color: #6b7280;
+        margin-bottom: 0.5rem;
+    }
+
+    .metric-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: #1f2937;
+    }
+
+    .table {
+        margin-bottom: 0;
+    }
+
+    .table th {
+        background-color: #f9fafb;
+        font-weight: 600;
+        color: #374151;
+        border-bottom: 2px solid #e5e7eb;
+    }
+
+    .progress {
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .progress-bar {
+        transition: width 0.6s ease;
+    }
+
+    .badge {
+        padding: 0.375rem 0.75rem;
+        border-radius: 4px;
+        font-weight: 500;
+        font-size: 0.875rem;
+    }
+
+    .btn {
+        padding: 0.375rem 0.75rem;
+        border-radius: 6px;
+        font-weight: 500;
+        transition: all 0.2s;
+        cursor: pointer;
+        border: 1px solid;
+        color: white;
+    }
+
+    .btn-primary {
+        background-color: #3b82f6;
+        border-color: #3b82f6;
+    }
+
+    .btn-primary:hover {
+        background-color: #2563eb;
+        border-color: #2563eb;
+    }
+
+    .header-actions {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+    }
+
+    .btn-secondary {
+        background-color: #6b7280;
+        border-color: #6b7280;
+        color: white;
+    }
+
+    .btn-secondary:hover {
+        background-color: #4b5563;
+        border-color: #4b5563;
+        color: white;
+    }
+
+    .me-2 {
+        margin-right: 0.5rem;
+    }
+
+    /* Hide elements that shouldn't be printed */
+    @@media print {
+        .header-actions,
+        .btn {
+            display: none !important;
+        }
+    }
+</style>

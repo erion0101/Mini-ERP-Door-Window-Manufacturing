@@ -1,0 +1,107 @@
+@inject NavigationManager Navigation
+
+<div class="nav-menu">
+    <div class="nav-menu-header">
+        <h4 class="text-white mb-0">Navigation</h4>
+    </div>
+
+    <nav class="nav flex-column">
+        <AuthorizeView Roles="Admin">
+            <NavLink href="/admin/users" class="nav-link">
+                <span class="nav-icon">👥</span>
+                Users
+            </NavLink>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Admin,Manager">
+            <NavLink href="/admin/orders" class="nav-link">
+                <span class="nav-icon">📦</span>
+                Orders
+            </NavLink>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Manager,Worker">
+            <NavLink href="/admin/production" class="nav-link">
+                <span class="nav-icon">🏭</span>
+                Production
+            </NavLink>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Admin,Manager">
+            <NavLink href="/admin/stock" class="nav-link">
+                <span class="nav-icon">📊</span>
+                Stock
+            </NavLink>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Manager">
+            <NavLink href="/admin/invoices" class="nav-link">
+                <span class="nav-icon">🧾</span>
+                Invoices
+            </NavLink>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Admin,Manager">
+            <NavLink href="/admin/reports" class="nav-link">
+                <span class="nav-icon">📈</span>
+                Reports
+            </NavLink>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Admin">
+            <NavLink href="/admin/audit" class="nav-link">
+                <span class="nav-icon">🔍</span>
+                Audit Logs
+            </NavLink>
+        </AuthorizeView>
+
+        <AuthorizeView>
+            <NavLink href="/admin/dashboard" class="nav-link">
+                <span class="nav-icon">📊</span>
+                Dashboard
+            </NavLink>
+        </AuthorizeView>
+    </nav>
+</div>
+
+<style>
+    .nav-menu {
+        padding: 1rem 0;
+    }
+
+    .nav-menu-header {
+        padding: 1rem 1.5rem;
+        border-bottom: 1px solid rgba(255,255,255,0.1);
+        margin-bottom: 1rem;
+    }
+
+    .nav-link {
+        color: rgba(255,255,255,0.7);
+        padding: 0.75rem 1.5rem;
+        text-decoration: none;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        transition: all 0.2s;
+        border-left: 3px solid transparent;
+    }
+
+    .nav-link:hover {
+        background-color: rgba(255,255,255,0.1);
+        color: white;
+        border-left-color: #3b82f6;
+    }
+
+    .nav-link.active {
+        background-color: rgba(59,130,246,0.2);
+        color: white;
+        border-left-color: #3b82f6;
+        font-weight: 600;
+    }
+
+    .nav-icon {
+        font-size: 1.25rem;
+        width: 24px;
+        text-align: center;
+    }
+</style>

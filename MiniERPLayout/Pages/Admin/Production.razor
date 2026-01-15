@@ -1,0 +1,131 @@
+@page "/admin/production"
+@layout AdminLayout
+
+<PageTitle>Production - MiniERP</PageTitle>
+
+<div class="page-container">
+    <div class="page-header mb-4">
+        <h2>Production Management</h2>
+        <p class="text-muted">Manage production workflow and work orders</p>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Work Order ID</th>
+                            <th>Order Number</th>
+                            <th>Product</th>
+                            <th>Priority</th>
+                            <th>Due Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>WO-001</td>
+                            <td>ORD-2025-001</td>
+                            <td>Aluminum Window</td>
+                            <td><span class="badge bg-warning">High</span></td>
+                            <td>Jan 15, 2025</td>
+                            <td>
+                                <AuthorizeView Roles="Manager">
+                                    <button class="btn btn-sm btn-success">Start</button>
+                                </AuthorizeView>
+                                <AuthorizeView Roles="Worker">
+                                    <button class="btn btn-sm btn-primary">Update</button>
+                                </AuthorizeView>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>WO-002</td>
+                            <td>ORD-2025-002</td>
+                            <td>Wooden Door</td>
+                            <td><span class="badge bg-info">Medium</span></td>
+                            <td>Jan 11, 2025</td>
+                            <td>
+                                <AuthorizeView Roles="Manager">
+                                    <button class="btn btn-sm btn-success">Start</button>
+                                </AuthorizeView>
+                                <AuthorizeView Roles="Worker">
+                                    <button class="btn btn-sm btn-primary">Update</button>
+                                </AuthorizeView>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .page-container {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1f2937;
+        margin-bottom: 0.25rem;
+    }
+
+    .card {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    .card-body {
+        padding: 1.5rem;
+    }
+
+    .table {
+        margin-bottom: 0;
+    }
+
+    .badge {
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .btn {
+        padding: 0.375rem 0.75rem;
+        border-radius: 6px;
+        font-weight: 500;
+        transition: all 0.2s;
+    }
+
+    .btn-sm {
+        padding: 0.25rem 0.5rem;
+        font-size: 0.875rem;
+    }
+
+    .btn-success {
+        background-color: #10b981;
+        border-color: #10b981;
+        color: white;
+    }
+
+    .btn-success:hover {
+        background-color: #059669;
+        border-color: #059669;
+    }
+
+    .btn-primary {
+        background-color: #3b82f6;
+        border-color: #3b82f6;
+        color: white;
+    }
+
+    .btn-primary:hover {
+        background-color: #2563eb;
+        border-color: #2563eb;
+    }
+</style>

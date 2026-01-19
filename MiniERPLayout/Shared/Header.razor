@@ -27,7 +27,9 @@
                         var firstNameClaim = context.User.Claims.FirstOrDefault(c => c.Type == "FirstName" || c.Type == "firstname");
                         var lastNameClaim = context.User.Claims.FirstOrDefault(c => c.Type == "LastName" || c.Type == "lastname");
 
-                        var userRole = Enum.TryParse<MiniERPLayout.Models.UserRole>(role, true, out var parsedRole) ? parsedRole : MiniERPLayout.Models.UserRole.Worker;
+                        // Normalize role typos (e.g. "Menager" -> "Manager") for consistent UI coloring
+                        var normalizedRole = string.Equals(role, "Menager", StringComparison.OrdinalIgnoreCase) ? "Manager" : role;
+                        var userRole = Enum.TryParse<MiniERPLayout.Models.UserRole>(normalizedRole, true, out var parsedRole) ? parsedRole : MiniERPLayout.Models.UserRole.Worker;
                         var fullName = !string.IsNullOrEmpty(firstNameClaim?.Value) && !string.IsNullOrEmpty(lastNameClaim?.Value)
                             ? $"{firstNameClaim.Value} {lastNameClaim.Value}"
                             : nameClaim?.Value ?? emailClaim?.Value ?? "User";
@@ -97,7 +99,7 @@
         font-size: 0.75rem;
     }
 
-    .btn {
+    .header-container .btn {
         padding: 0.375rem 0.75rem;
         border-radius: 6px;
         font-weight: 500;
@@ -107,17 +109,17 @@
         background: transparent;
     }
 
-    .btn-sm {
+    .header-container .btn-sm {
         padding: 0.25rem 0.5rem;
         font-size: 0.875rem;
     }
 
-    .btn-outline-danger {
+    .header-container .btn-outline-danger {
         color: #dc3545;
         border-color: #dc3545;
     }
 
-    .btn-outline-danger:hover {
+    .header-container .btn-outline-danger:hover {
         background-color: #dc3545;
         color: white;
     }

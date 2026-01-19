@@ -89,8 +89,26 @@
 
             if (response?.IsSuccess == true && response.Value != null)
             {
-                // Navigate to add products page with the new customer ID
-                Navigation.NavigateTo($"/admin/orders/{response.Value.CustomerId}/add-products");
+                // Step 2: Create Order for this customer
+                var createOrderRequest = new CreateOrderRequest
+                {
+                    CustomerId = response.Value.CustomerId
+                };
+
+                var orderResponse = await ApiService.PostAsync<CreateOrderRequest, ApiResult<CreateOrderResultDto>>(
+                    "/api/Order/Create",
+                    createOrderRequest
+                );
+
+                if (orderResponse?.IsSuccess == true && orderResponse.Value != null)
+                {
+                    // Navigate to add products page with the new order ID
+                    Navigation.NavigateTo($"/admin/orders/{orderResponse.Value.OrderId}/add-products");
+                }
+                else
+                {
+                    errorMessage = orderResponse?.Error ?? "Failed to create order";
+                }
             }
             else
             {

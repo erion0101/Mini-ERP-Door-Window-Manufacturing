@@ -1,0 +1,319 @@
+@page "/manager/stock"
+@using Microsoft.AspNetCore.Authorization
+@layout ManagerLayout
+@attribute [Authorize(Roles = "Manager,Menager")]
+@inject ApiService ApiService
+
+<PageTitle>Manager Stock - MiniERP</PageTitle>
+
+<div class="page-container">
+    <div class="page-header mb-4">
+        <div>
+            <h2>Stock</h2>
+            <p class="text-muted">View and update inventory</p>
+        </div>
+        <button class="btn btn-primary" @onclick="OpenUpdateStock">
+            <span>➕</span> Update Stock
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(pageError))
+    {
+        <div class="alert alert-danger">@pageError</div>
+    }
+
+    <div class="card">
+        <div class="card-body">
+            @if (isLoading)
+            {
+                <div class="text-center py-4">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Material Code</th>
+                                <th>Name</th>
+                                <th>Category</th>
+                                <th>Stock Quantity</th>
+                                <th>Unit</th>
+                                <th>Min Level</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (filteredMaterials == null || filteredMaterials.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted">No materials found</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var material in filteredMaterials)
+                                {
+                                    <tr>
+                                        <td>@material.Code</td>
+                                        <td>@material.Name</td>
+                                        <td>@material.CategoryName</td>
+                                        <td>@material.StockQuantity.ToString("F2")</td>
+                                        <td>@material.Unit</td>
+                                        <td>@(material.MinimumStockLevel?.ToString("F2") ?? "N/A")</td>
+                                        <td>
+                                            @if (material.MinimumStockLevel.HasValue && material.StockQuantity < material.MinimumStockLevel.Value)
+                                            {
+                                                <span class="badge bg-danger">Low Stock</span>
+                                            }
+                                            else if (material.StockQuantity == 0)
+                                            {
+                                                <span class="badge bg-warning">Out of Stock</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-success">OK</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@if (showUpdateStockModal)
+{
+    <Modal Show="@showUpdateStockModal" Title="Update Stock" OnClose="@(() => showUpdateStockModal = false)" ShowFooter="true">
+        <FooterContent>
+            <button class="btn btn-secondary" @onclick="@(() => showUpdateStockModal = false)" disabled="@isCreatingTransaction">Cancel</button>
+            <button class="btn btn-primary" @onclick="HandleCreateStockTransaction" disabled="@isCreatingTransaction || selectedMaterialForUpdate == null">
+                @if (isCreatingTransaction)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                }
+                Update Stock
+            </button>
+        </FooterContent>
+        <ChildContent>
+            @if (!string.IsNullOrEmpty(updateStockError))
+            {
+                <div class="alert alert-danger">@updateStockError</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label">Select Material <span class="text-danger">*</span></label>
+                <select class="form-select" value="@(selectedMaterialIdForUpdate?.ToString() ?? "")" @onchange="OnMaterialSelectedForUpdate">
+                    <option value="">-- Select Material --</option>
+                    @if (materials != null)
+                    {
+                        @foreach (var material in materials.OrderBy(m => m.Name))
+                        {
+                            <option value="@material.Id">@material.Name (@material.Code) - Stock: @material.StockQuantity.ToString("F2") @material.Unit</option>
+                        }
+                    }
+                </select>
+            </div>
+
+            @if (selectedMaterialForUpdate != null)
+            {
+                <div class="mb-3">
+                    <label class="form-label">Transaction Type <span class="text-danger">*</span></label>
+                    <select class="form-select" @bind="updateStockTransactionType">
+                        <option value="1">Stock In (Add)</option>
+                        <option value="2">Stock Out (Remove)</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Quantity <span class="text-danger">*</span></label>
+                    <input type="number" class="form-control" @bind="updateStockQuantity" step="0.01" min="0.01" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Unit Price</label>
+                    <input type="number" class="form-control" @bind="updateStockUnitPrice" step="0.01" min="0" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Reason</label>
+                    <input type="text" class="form-control" @bind="updateStockReason" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Notes</label>
+                    <textarea class="form-control" @bind="updateStockNotes" rows="3"></textarea>
+                </div>
+            }
+        </ChildContent>
+    </Modal>
+}
+
+@code {
+    private List<MaterialDto>? materials;
+    private List<MaterialDto> filteredMaterials = new();
+    private bool isLoading = false;
+    private string? pageError;
+
+    private bool showUpdateStockModal = false;
+    private bool isCreatingTransaction = false;
+    private string updateStockError = string.Empty;
+    private Guid? selectedMaterialIdForUpdate = null;
+    private MaterialDto? selectedMaterialForUpdate = null;
+    private int updateStockTransactionType = 1;
+    private decimal updateStockQuantity = 0;
+    private decimal? updateStockUnitPrice = null;
+    private string? updateStockReason = string.Empty;
+    private string? updateStockNotes = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMaterials();
+    }
+
+    private async Task LoadMaterials()
+    {
+        isLoading = true;
+        pageError = null;
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResult<List<MaterialDto>>>("/api/Material/GetAllMaterials");
+            materials = response?.IsSuccess == true && response.Value != null ? response.Value : new List<MaterialDto>();
+            filteredMaterials = materials.ToList();
+        }
+        catch (Exception ex)
+        {
+            materials = new List<MaterialDto>();
+            filteredMaterials = new List<MaterialDto>();
+            pageError = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenUpdateStock()
+    {
+        showUpdateStockModal = true;
+        updateStockError = string.Empty;
+        selectedMaterialIdForUpdate = null;
+        selectedMaterialForUpdate = null;
+        updateStockTransactionType = 1;
+        updateStockQuantity = 0;
+        updateStockUnitPrice = null;
+        updateStockReason = string.Empty;
+        updateStockNotes = string.Empty;
+    }
+
+    private void OnMaterialSelectedForUpdate(ChangeEventArgs e)
+    {
+        var materialIdStr = e.Value?.ToString();
+        if (Guid.TryParse(materialIdStr, out var materialId))
+        {
+            selectedMaterialIdForUpdate = materialId;
+            selectedMaterialForUpdate = materials?.FirstOrDefault(m => m.Id == materialId);
+            if (selectedMaterialForUpdate != null)
+            {
+                updateStockUnitPrice = selectedMaterialForUpdate.PurchasePrice;
+                updateStockError = string.Empty;
+            }
+        }
+        else
+        {
+            selectedMaterialIdForUpdate = null;
+            selectedMaterialForUpdate = null;
+        }
+        StateHasChanged();
+    }
+
+    private async Task HandleCreateStockTransaction()
+    {
+        if (selectedMaterialForUpdate == null)
+        {
+            updateStockError = "Please select a material";
+            return;
+        }
+
+        if (updateStockQuantity <= 0)
+        {
+            updateStockError = "Quantity must be greater than 0";
+            return;
+        }
+
+        isCreatingTransaction = true;
+        updateStockError = string.Empty;
+
+        try
+        {
+            var transactionRequest = new CreateStockTransactionRequest
+            {
+                MaterialId = selectedMaterialForUpdate.Id,
+                TransactionType = updateStockTransactionType,
+                Quantity = updateStockQuantity,
+                UnitPrice = updateStockUnitPrice,
+                Reason = updateStockReason,
+                Notes = updateStockNotes
+            };
+
+            var response = await ApiService.PostAsync<CreateStockTransactionRequest, ApiResult<CreateStockTransactionResultDto>>(
+                "/api/Material/CreateStockTransaction",
+                transactionRequest
+            );
+
+            if (response?.IsSuccess == true)
+            {
+                showUpdateStockModal = false;
+                await LoadMaterials();
+                StateHasChanged();
+            }
+            else
+            {
+                updateStockError = response?.Error ?? "Failed to create stock transaction";
+            }
+        }
+        catch (Exception ex)
+        {
+            updateStockError = ex.Message;
+        }
+        finally
+        {
+            isCreatingTransaction = false;
+        }
+    }
+}
+
+<style>
+    .page-container {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .page-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1f2937;
+        margin-bottom: 0.25rem;
+    }
+
+    .card {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+</style>
+

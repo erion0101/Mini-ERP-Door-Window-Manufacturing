@@ -14,12 +14,16 @@
             <p class="text-muted">View and manage inventory levels</p>
         </div>
         <div>
+            <AuthorizeView Roles="Manager,Menager">
                 <button class="btn btn-primary me-2" @onclick="UpdateStock">
                     <span>➕</span> Update Stock
                 </button>
+            </AuthorizeView>
+            <AuthorizeView Roles="Admin">
                 <button class="btn btn-success" @onclick="ShowAddMaterialModal">
                     <span>➕</span> Add Material
                 </button>
+            </AuthorizeView>
         </div>
     </div>
 
@@ -111,7 +115,9 @@
                                             }
                                         </td>
                                         <td>
-                                            <button class="btn btn-sm btn-primary" @onclick="() => EditStock(material)">Edit</button>
+                                            <AuthorizeView Roles="Admin">
+                                                <button class="btn btn-sm btn-primary" @onclick="() => EditStock(material)">Edit</button>
+                                            </AuthorizeView>
                                         </td>
                                     </tr>
                                 }
@@ -124,6 +130,7 @@
     </div>
 </div>
 
+<AuthorizeView Roles="Admin">
 @if (showAddMaterialModal)
 {
     <Modal Show="@showAddMaterialModal" Title="Add New Material" OnClose="@(() => showAddMaterialModal = false)" ShowFooter="true">
@@ -167,7 +174,9 @@
         </ChildContent>
     </Modal>
 }
+</AuthorizeView>
 
+<AuthorizeView Roles="Admin">
 @if (showEditMaterialModal && editingMaterial != null)
 {
     <Modal Show="@showEditMaterialModal" Title="Edit Material" OnClose="@(() => showEditMaterialModal = false)" ShowFooter="true">
@@ -239,7 +248,9 @@
         </ChildContent>
     </Modal>
 }
+</AuthorizeView>
 
+<AuthorizeView Roles="Manager,Menager">
 @if (showUpdateStockModal)
 {
     <Modal Show="@showUpdateStockModal" Title="Update Stock" OnClose="@(() => showUpdateStockModal = false)" ShowFooter="true">
@@ -319,6 +330,7 @@
         </ChildContent>
     </Modal>
 }
+</AuthorizeView>
 
 @code {
     private List<MaterialModel>? materials;

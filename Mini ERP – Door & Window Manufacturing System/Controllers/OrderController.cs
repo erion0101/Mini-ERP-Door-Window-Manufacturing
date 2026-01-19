@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Application.Features.Commands.Command;
 using Application.Features.Queries.Query;
 using Application.DTOs;
@@ -26,6 +27,7 @@ public class OrderController : ControllerBase
     /// </summary>
     [HttpGet]
     [Route("[action]")]
+    [Authorize(Roles = "Admin,Manager,Menager")]
     [ProducesResponseType(typeof(Result<List<OrderDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAllOrders(CancellationToken cancellationToken)
     {
@@ -45,6 +47,7 @@ public class OrderController : ControllerBase
     /// </summary>
     [HttpGet]
     [Route("[action]/{orderId}")]
+    [Authorize(Roles = "Admin,Manager,Menager")]
     [ProducesResponseType(typeof(Result<OrderDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(Result<OrderDto>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetOrderById(Guid orderId, CancellationToken cancellationToken)
@@ -65,6 +68,7 @@ public class OrderController : ControllerBase
     /// OrderNumber gjenerohet automatikisht.
     /// </summary>
     [HttpPost("Create")]
+    [Authorize(Roles = "Admin,Manager,Menager")]
     [ProducesResponseType(typeof(Result<CreateOrderResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(Result<CreateOrderResult>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateOrder([FromBody] CreateOrderCommand command, CancellationToken cancellationToken)
@@ -82,6 +86,7 @@ public class OrderController : ControllerBase
     /// Order.TotalAmount përditësohet automatikisht.
     /// </summary>
     [HttpPost("AddItem")]
+    [Authorize(Roles = "Admin,Manager,Menager")]
     [ProducesResponseType(typeof(Result<CreateOrderItemResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(Result<CreateOrderItemResult>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> AddOrderItem([FromBody] CreateOrderItemCommand command, CancellationToken cancellationToken)
@@ -91,6 +96,25 @@ public class OrderController : ControllerBase
         {
             return BadRequest(result);
         }
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Aprovo një Order (vetëm Manager).
+    /// </summary>
+    [HttpPost]
+    [Route("[action]")]
+    [Authorize(Roles = "Manager,Menager")]
+    [ProducesResponseType(typeof(Result<ApproveOrderResult>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(Result<ApproveOrderResult>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ApproveOrder([FromBody] ApproveOrderCommand command, CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(command, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return BadRequest(result);
+        }
+
         return Ok(result);
     }
 }

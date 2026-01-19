@@ -1,0 +1,182 @@
+@page "/manager/dashboard"
+@using Microsoft.AspNetCore.Authorization
+@layout ManagerLayout
+@attribute [Authorize(Roles = "Manager,Menager")]
+@inject ApiService ApiService
+
+<PageTitle>Manager Dashboard - MiniERP</PageTitle>
+
+<div class="dashboard-container">
+    <div class="dashboard-header mb-4">
+        <h2 class="mb-1">Manager Dashboard</h2>
+        <p class="text-muted">Overview for manager operations</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    <div class="stats-grid mb-4">
+        <StatCard Label="Total Orders" Value="@Display(stats.TotalOrders)" Icon="📦" IconColor="#3b82f6" />
+        <StatCard Label="Work Orders In Progress" Value="@Display(stats.WorkOrdersPending)" Icon="🏭" IconColor="#10b981" />
+        <StatCard Label="Stock Alerts" Value="@Display(stats.StockAlerts)" Icon="⚠️" IconColor="#f59e0b" />
+        <StatCard Label="Pending Invoices" Value="@Display(stats.InvoicesPending)" Icon="🧾" IconColor="#8b5cf6" />
+    </div>
+
+    <div class="modules-grid">
+        <div class="module-card">
+            <div class="module-icon" style="background-color: #8b5cf6;">📦</div>
+            <h5>Orders</h5>
+            <p class="text-muted">Create, approve, and manage orders</p>
+            <a href="/manager/orders" class="btn btn-primary btn-sm">Manage Orders</a>
+        </div>
+
+        <div class="module-card">
+            <div class="module-icon" style="background-color: #f59e0b;">🏭</div>
+            <h5>Production</h5>
+            <p class="text-muted">Start and monitor work orders</p>
+            <a href="/manager/production" class="btn btn-warning btn-sm">Production</a>
+        </div>
+
+        <div class="module-card">
+            <div class="module-icon" style="background-color: #10b981;">📊</div>
+            <h5>Stock</h5>
+            <p class="text-muted">View and update inventory</p>
+            <a href="/manager/stock" class="btn btn-success btn-sm">Stock</a>
+        </div>
+
+        <div class="module-card">
+            <div class="module-icon" style="background-color: #3b82f6;">📈</div>
+            <h5>Reports</h5>
+            <p class="text-muted">View reports and analytics</p>
+            <a href="/manager/reports" class="btn btn-primary btn-sm">Reports</a>
+        </div>
+
+        <div class="module-card">
+            <div class="module-icon" style="background-color: #8b5cf6;">🧾</div>
+            <h5>Invoices</h5>
+            <p class="text-muted">Generate and view invoices</p>
+            <a href="/manager/invoices" class="btn btn-primary btn-sm">Invoices</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private DashboardStats stats = new();
+    private bool isLoading = false;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStats();
+    }
+
+    private async Task LoadStats()
+    {
+        isLoading = true;
+        error = null;
+
+        try
+        {
+            // Load everything in parallel
+            var ordersTask = ApiService.GetAsync<ApiResult<List<OrderDto>>>("/api/Order/GetAllOrders");
+            var workOrdersTask = ApiService.GetAsync<ApiResult<List<WorkOrderDto>>>("/api/WorkOrders/GetAllWorkOrders");
+            var materialsTask = ApiService.GetAsync<ApiResult<List<MaterialDto>>>("/api/Material/GetAllMaterials");
+            var invoicesTask = ApiService.GetAsync<ApiResult<List<InvoiceDto>>>("/api/Invoice/GetAllInvoices");
+
+            await Task.WhenAll(ordersTask, workOrdersTask, materialsTask, invoicesTask);
+
+            var orders = (await ordersTask)?.Value ?? new List<OrderDto>();
+            var workOrders = (await workOrdersTask)?.Value ?? new List<WorkOrderDto>();
+            var materials = (await materialsTask)?.Value ?? new List<MaterialDto>();
+            var invoices = (await invoicesTask)?.Value ?? new List<InvoiceDto>();
+
+            stats = new DashboardStats
+            {
+                TotalOrders = orders.Count,
+                // InProgress = WorkOrders with Status InProgress
+                WorkOrdersPending = workOrders.Count(w => string.Equals(w.Status, "InProgress", StringComparison.OrdinalIgnoreCase)),
+                // StockAlerts = Low stock or out of stock
+                StockAlerts = materials.Count(m =>
+                    (m.MinimumStockLevel.HasValue && m.StockQuantity < m.MinimumStockLevel.Value) ||
+                    m.StockQuantity == 0),
+                // Pending invoices by PaymentStatus
+                InvoicesPending = invoices.Count(i => string.Equals(i.PaymentStatus, "Pending", StringComparison.OrdinalIgnoreCase))
+            };
+        }
+        catch (Exception ex)
+        {
+            error = $"Failed to load dashboard stats: {ex.Message}";
+            stats = new DashboardStats();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string Display(int value) => isLoading ? "..." : value.ToString();
+}
+
+<style>
+    .dashboard-container {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .dashboard-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1f2937;
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 1.5rem;
+    }
+
+    .modules-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 1.5rem;
+    }
+
+    .module-card {
+        background: white;
+        border-radius: 12px;
+        padding: 2rem;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        transition: transform 0.2s, box-shadow 0.2s;
+        text-align: center;
+    }
+
+    .module-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+
+    .module-icon {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+        margin: 0 auto 1rem;
+    }
+
+    .module-card h5 {
+        font-weight: 600;
+        color: #1f2937;
+        margin-bottom: 0.5rem;
+    }
+
+    .module-card p {
+        font-size: 0.875rem;
+        margin-bottom: 1.5rem;
+    }
+</style>
+

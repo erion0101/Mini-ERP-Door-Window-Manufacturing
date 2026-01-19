@@ -265,6 +265,122 @@ public class CreateStockTransactionResultDto
     public string Message { get; set; } = string.Empty;
 }
 
+public class ApproveOrderRequest
+{
+    public Guid OrderId { get; set; }
+}
+
+public class ApproveOrderResultDto
+{
+    public Guid OrderId { get; set; }
+    public string OrderNumber { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+}
+
+public class WorkOrderDto
+{
+    public Guid Id { get; set; }
+    public string WorkOrderNumber { get; set; } = string.Empty;
+    public Guid OrderId { get; set; }
+    public string OrderNumber { get; set; } = string.Empty;
+    public Guid OrderItemId { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string? ProductCode { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public int Priority { get; set; }
+    public DateTime CreatedDate { get; set; }
+    public DateTime? StartDate { get; set; }
+    public DateTime? ExpectedCompletionDate { get; set; }
+}
+
+public class StartWorkOrderRequest
+{
+    public Guid WorkOrderId { get; set; }
+    public Guid? EmployeeId { get; set; }
+}
+
+public class StartWorkOrderResultDto
+{
+    public Guid WorkOrderId { get; set; }
+    public string WorkOrderNumber { get; set; } = string.Empty;
+    public int MaterialsConsumedCount { get; set; }
+    public string Message { get; set; } = string.Empty;
+}
+
+public class GenerateInvoiceRequest
+{
+    public Guid OrderId { get; set; }
+    public DateTime? DueDate { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class GenerateInvoiceResultDto
+{
+    public Guid InvoiceId { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public Guid OrderId { get; set; }
+    public string Message { get; set; } = string.Empty;
+}
+
+public class InvoiceDto
+{
+    public Guid Id { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public Guid OrderId { get; set; }
+    public string OrderNumber { get; set; } = string.Empty;
+    public Guid CustomerId { get; set; }
+    public string CustomerName { get; set; } = string.Empty;
+    public DateTime InvoiceDate { get; set; }
+    public DateTime DueDate { get; set; }
+    public decimal SubTotal { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal BalanceAmount { get; set; }
+    public string PaymentStatus { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+}
+
+public class InvoiceDetailsDto
+{
+    public Guid Id { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+
+    public DateTime InvoiceDate { get; set; }
+    public DateTime DueDate { get; set; }
+
+    public Guid OrderId { get; set; }
+    public string OrderNumber { get; set; } = string.Empty;
+
+    public Guid CustomerId { get; set; }
+    public string CustomerName { get; set; } = string.Empty;
+    public string? CustomerEmail { get; set; }
+    public string? CustomerAddress { get; set; }
+
+    public decimal SubTotal { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal BalanceAmount { get; set; }
+    public string PaymentStatus { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+
+    public List<InvoiceLineDto> Lines { get; set; } = new();
+}
+
+public class InvoiceLineDto
+{
+    public int LineNo { get; set; }
+    public string Item { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public decimal UnitPrice { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal Amount { get; set; }
+}
+
 public class AuditLogDto
 {
     public Guid Id { get; set; }

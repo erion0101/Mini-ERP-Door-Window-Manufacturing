@@ -1,0 +1,574 @@
+@page "/manager/orders"
+@using Microsoft.AspNetCore.Authorization
+@layout ManagerLayout
+@attribute [Authorize(Roles = "Manager,Menager")]
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Manager Orders - MiniERP</PageTitle>
+
+<div class="page-container">
+    <div class="page-header mb-4">
+        <div>
+            <h2>Orders</h2>
+            <p class="text-muted">Create, approve, and manage orders</p>
+        </div>
+        <button class="btn btn-primary" @onclick="CreateOrder">
+            <span>➕</span> Create Order
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(pageError))
+    {
+        <div class="alert alert-danger">@pageError</div>
+    }
+
+    <div class="card">
+        <div class="card-body">
+            @if (isLoading)
+            {
+                <div class="text-center py-4">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Order Number</th>
+                                <th>Customer Name</th>
+                                <th>Date</th>
+                                <th>Status</th>
+                                <th>Total Amount</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (orders == null || orders.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted">No orders found</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var order in orders)
+                                {
+                                    <tr>
+                                        <td>@order.Id.ToString().Substring(0, 8)...</td>
+                                        <td>@order.OrderNumber</td>
+                                        <td>@order.CustomerName</td>
+                                        <td>@order.OrderDate.ToString("MMM dd, yyyy")</td>
+                                        <td>
+                                            <span class="badge @GetStatusBadgeClass(order.Status)">
+                                                @order.Status
+                                            </span>
+                                        </td>
+                                        <td>@order.TotalAmount.ToString("C")</td>
+                                        <td class="d-flex gap-2 flex-wrap">
+                                            <button class="btn btn-sm btn-outline-primary" @onclick="() => ViewOrder(order.Id)">
+                                                View
+                                            </button>
+
+                                            @if (string.Equals(order.Status, "Created", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <button class="btn btn-sm btn-success"
+                                                        disabled="@isApproving"
+                                                        @onclick="() => PromptApprove(order)">
+                                                    Approve
+                                                </button>
+                                            }
+
+                                            @if (CanGenerateInvoice(order.Status))
+                                            {
+                                                <button class="btn btn-sm btn-secondary"
+                                                        disabled="@isGeneratingInvoice"
+                                                        @onclick="() => PromptGenerateInvoice(order)">
+                                                    Generate Invoice
+                                                </button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- View Order Modal -->
+@if (showViewModal && selectedOrder != null)
+{
+    <div class="modal-backdrop" @onclick="CloseViewModal"></div>
+    <div class="modal-container">
+        <div class="modal-content" style="max-width: 800px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Order Details - @selectedOrder.OrderNumber</h5>
+                <button type="button" class="btn-close" @onclick="CloseViewModal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>Order Number:</strong> @selectedOrder.OrderNumber
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Status:</strong>
+                        <span class="badge @GetStatusBadgeClass(selectedOrder.Status)">@selectedOrder.Status</span>
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>Customer:</strong> @selectedOrder.CustomerName
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Email:</strong> @selectedOrder.CustomerEmail
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>Order Date:</strong> @selectedOrder.OrderDate.ToString("MMM dd, yyyy HH:mm")
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Expected Delivery:</strong> @(selectedOrder.ExpectedDeliveryDate?.ToString("MMM dd, yyyy") ?? "N/A")
+                    </div>
+                </div>
+                @if (!string.IsNullOrEmpty(selectedOrder.DeliveryAddress))
+                {
+                    <div class="row mb-3">
+                        <div class="col-12">
+                            <strong>Delivery Address:</strong> @selectedOrder.DeliveryAddress
+                        </div>
+                    </div>
+                }
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <strong>SubTotal:</strong> @selectedOrder.SubTotal.ToString("C")
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Tax:</strong> @selectedOrder.TaxAmount.ToString("C")
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Discount:</strong> @selectedOrder.DiscountAmount.ToString("C")
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-12">
+                        <strong>Total Amount:</strong> <span class="h5">@selectedOrder.TotalAmount.ToString("C")</span>
+                    </div>
+                </div>
+                @if (!string.IsNullOrEmpty(selectedOrder.Notes))
+                {
+                    <div class="row mb-3">
+                        <div class="col-12">
+                            <strong>Notes:</strong> @selectedOrder.Notes
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" @onclick="CloseViewModal">Close</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Approve Confirm Modal -->
+@if (showApproveModal && selectedOrderForAction != null)
+{
+    <div class="modal-backdrop" @onclick="CloseApproveModal"></div>
+    <div class="modal-container">
+        <div class="modal-content" style="max-width: 520px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Approve Order</h5>
+                <button type="button" class="btn-close" @onclick="CloseApproveModal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(actionError))
+                {
+                    <div class="alert alert-danger">@actionError</div>
+                }
+                <p>
+                    Do you want to approve order <strong>@selectedOrderForAction.OrderNumber</strong>?
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseApproveModal" disabled="@isApproving">Cancel</button>
+                <button class="btn btn-success" @onclick="ApproveSelectedOrder" disabled="@isApproving">
+                    @if (isApproving)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    Approve
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Generate Invoice Confirm Modal -->
+@if (showGenerateInvoiceModal && selectedOrderForAction != null)
+{
+    <div class="modal-backdrop" @onclick="CloseGenerateInvoiceModal"></div>
+    <div class="modal-container">
+        <div class="modal-content" style="max-width: 520px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Generate Invoice</h5>
+                <button type="button" class="btn-close" @onclick="CloseGenerateInvoiceModal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(actionError))
+                {
+                    <div class="alert alert-danger">@actionError</div>
+                }
+                <div class="mb-3">
+                    <label class="form-label">Due Date</label>
+                    <input type="date" class="form-control" @bind-value="invoiceDueDate" @bind-value:format="yyyy-MM-dd" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Notes</label>
+                    <textarea class="form-control" rows="3" @bind="invoiceNotes"></textarea>
+                </div>
+                <p>
+                    Generate invoice for order <strong>@selectedOrderForAction.OrderNumber</strong>?
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseGenerateInvoiceModal" disabled="@isGeneratingInvoice">Cancel</button>
+                <button class="btn btn-primary" @onclick="GenerateInvoiceForSelectedOrder" disabled="@isGeneratingInvoice">
+                    @if (isGeneratingInvoice)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    Generate
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<OrderDto>? orders;
+    private OrderDto? selectedOrder;
+    private OrderDto? selectedOrderForAction;
+    private bool isLoading = false;
+    private bool showViewModal = false;
+
+    private string? pageError;
+    private string? actionError;
+    private bool showApproveModal = false;
+    private bool isApproving = false;
+    private bool showGenerateInvoiceModal = false;
+    private bool isGeneratingInvoice = false;
+
+    private DateTime? invoiceDueDate = DateTime.UtcNow.Date.AddDays(30);
+    private string? invoiceNotes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrders();
+    }
+
+    private async Task LoadOrders()
+    {
+        isLoading = true;
+        pageError = null;
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResult<List<OrderDto>>>("/api/Order/GetAllOrders");
+
+            if (response?.IsSuccess == true && response.Value != null)
+            {
+                orders = response.Value;
+            }
+            else
+            {
+                orders = new List<OrderDto>();
+                if (!string.IsNullOrEmpty(response?.Error))
+                    pageError = response.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            orders = new List<OrderDto>();
+            pageError = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ViewOrder(Guid orderId)
+    {
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResult<OrderDto>>($"/api/Order/GetOrderById/{orderId}");
+
+            if (response?.IsSuccess == true && response.Value != null)
+            {
+                selectedOrder = response.Value;
+                showViewModal = true;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void CloseViewModal()
+    {
+        showViewModal = false;
+        selectedOrder = null;
+    }
+
+    private void CreateOrder()
+    {
+        Navigation.NavigateTo("/manager/orders/create");
+    }
+
+    private void PromptApprove(OrderDto order)
+    {
+        selectedOrderForAction = order;
+        actionError = null;
+        showApproveModal = true;
+    }
+
+    private void CloseApproveModal()
+    {
+        showApproveModal = false;
+        selectedOrderForAction = null;
+        actionError = null;
+    }
+
+    private async Task ApproveSelectedOrder()
+    {
+        if (selectedOrderForAction == null) return;
+        isApproving = true;
+        actionError = null;
+
+        try
+        {
+            var request = new ApproveOrderRequest { OrderId = selectedOrderForAction.Id };
+            var response = await ApiService.PostAsync<ApproveOrderRequest, ApiResult<ApproveOrderResultDto>>(
+                "/api/Order/ApproveOrder",
+                request
+            );
+
+            if (response?.IsSuccess == true)
+            {
+                CloseApproveModal();
+                await LoadOrders();
+            }
+            else
+            {
+                actionError = response?.Error ?? "Failed to approve order";
+            }
+        }
+        catch (Exception ex)
+        {
+            actionError = ex.Message;
+        }
+        finally
+        {
+            isApproving = false;
+        }
+    }
+
+    private bool CanGenerateInvoice(string status)
+    {
+        var s = status?.ToLowerInvariant() ?? "";
+        return s == "approved" || s == "inproduction" || s == "delivered" || s == "closed";
+    }
+
+    private void PromptGenerateInvoice(OrderDto order)
+    {
+        selectedOrderForAction = order;
+        actionError = null;
+        invoiceNotes = null;
+        invoiceDueDate = DateTime.UtcNow.Date.AddDays(30);
+        showGenerateInvoiceModal = true;
+    }
+
+    private void CloseGenerateInvoiceModal()
+    {
+        showGenerateInvoiceModal = false;
+        selectedOrderForAction = null;
+        actionError = null;
+    }
+
+    private async Task GenerateInvoiceForSelectedOrder()
+    {
+        if (selectedOrderForAction == null) return;
+        isGeneratingInvoice = true;
+        actionError = null;
+
+        try
+        {
+            var request = new GenerateInvoiceRequest
+            {
+                OrderId = selectedOrderForAction.Id,
+                DueDate = invoiceDueDate,
+                Notes = invoiceNotes
+            };
+
+            var response = await ApiService.PostAsync<GenerateInvoiceRequest, ApiResult<GenerateInvoiceResultDto>>(
+                "/api/Invoice/GenerateInvoice",
+                request
+            );
+
+            if (response?.IsSuccess == true)
+            {
+                var invoiceId = response.Value?.InvoiceId ?? Guid.Empty;
+                CloseGenerateInvoiceModal();
+
+                if (invoiceId != Guid.Empty)
+                {
+                    Navigation.NavigateTo($"/manager/invoices/{invoiceId}");
+                }
+                else
+                {
+                    Navigation.NavigateTo("/manager/invoices");
+                }
+            }
+            else
+            {
+                actionError = response?.Error ?? "Failed to generate invoice";
+            }
+        }
+        catch (Exception ex)
+        {
+            actionError = ex.Message;
+        }
+        finally
+        {
+            isGeneratingInvoice = false;
+        }
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status.ToLower() switch
+        {
+            "created" => "bg-secondary",
+            "approved" => "bg-info",
+            "inproduction" => "bg-warning",
+            "delivered" => "bg-success",
+            "closed" => "bg-dark",
+            _ => "bg-secondary"
+        };
+    }
+}
+
+<style>
+    .page-container {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .page-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1f2937;
+        margin-bottom: 0.25rem;
+    }
+
+    .card {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    /* Fix: ensure our custom modal shows above the Bootstrap-like backdrop */
+    .modal-backdrop {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.5);
+        z-index: 1040;
+    }
+
+    .modal-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1050;
+    }
+
+    .modal-content {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+        max-width: 600px;
+        width: 90%;
+        display: flex;
+        flex-direction: column;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+
+    .modal-header {
+        padding: 1.5rem;
+        border-bottom: 1px solid #e5e7eb;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .modal-title {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 600;
+    }
+
+    .btn-close {
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        cursor: pointer;
+        color: #6b7280;
+        padding: 0;
+        width: 30px;
+        height: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .btn-close:hover {
+        color: #1f2937;
+    }
+
+    .modal-body {
+        padding: 1.5rem;
+    }
+
+    .modal-footer {
+        padding: 1rem 1.5rem;
+        border-top: 1px solid #e5e7eb;
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.5rem;
+    }
+</style>
+

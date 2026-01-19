@@ -1,0 +1,203 @@
+@page "/manager/production"
+@using Microsoft.AspNetCore.Authorization
+@layout ManagerLayout
+@attribute [Authorize(Roles = "Manager,Menager")]
+@inject ApiService ApiService
+
+<PageTitle>Manager Production - MiniERP</PageTitle>
+
+<div class="page-container">
+    <div class="page-header mb-4">
+        <div>
+            <h2>Production</h2>
+            <p class="text-muted">Start production work orders</p>
+        </div>
+        <button class="btn btn-primary" @onclick="LoadWorkOrders" disabled="@isLoading">
+            <span>🔄</span> Refresh
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(pageError))
+    {
+        <div class="alert alert-danger">@pageError</div>
+    }
+
+    <div class="card">
+        <div class="card-body">
+            @if (isLoading)
+            {
+                <div class="text-center py-4">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Work Order</th>
+                                <th>Order</th>
+                                <th>Product</th>
+                                <th>Status</th>
+                                <th>Priority</th>
+                                <th>Created</th>
+                                <th>Expected</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (workOrders == null || workOrders.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="8" class="text-center text-muted">No work orders found</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var wo in workOrders)
+                                {
+                                    <tr>
+                                        <td>@wo.WorkOrderNumber</td>
+                                        <td>@wo.OrderNumber</td>
+                                        <td>@wo.ProductName</td>
+                                        <td><span class="badge @GetStatusBadgeClass(wo.Status)">@wo.Status</span></td>
+                                        <td>@wo.Priority</td>
+                                        <td>@wo.CreatedDate.ToString("MMM dd, yyyy")</td>
+                                        <td>@(wo.ExpectedCompletionDate?.ToString("MMM dd, yyyy") ?? "N/A")</td>
+                                        <td>
+                                            @if (string.Equals(wo.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <button class="btn btn-sm btn-success"
+                                                        disabled="@isStarting"
+                                                        @onclick="() => StartWorkOrder(wo)">
+                                                    Start
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">—</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<WorkOrderDto>? workOrders;
+    private bool isLoading = false;
+    private bool isStarting = false;
+    private string? pageError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWorkOrders();
+    }
+
+    private async Task LoadWorkOrders()
+    {
+        isLoading = true;
+        pageError = null;
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResult<List<WorkOrderDto>>>("/api/WorkOrders/GetAllWorkOrders");
+            if (response?.IsSuccess == true && response.Value != null)
+            {
+                workOrders = response.Value;
+            }
+            else
+            {
+                workOrders = new List<WorkOrderDto>();
+                pageError = response?.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            workOrders = new List<WorkOrderDto>();
+            pageError = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task StartWorkOrder(WorkOrderDto workOrder)
+    {
+        isStarting = true;
+        pageError = null;
+
+        try
+        {
+            var request = new StartWorkOrderRequest { WorkOrderId = workOrder.Id };
+            var response = await ApiService.PostAsync<StartWorkOrderRequest, ApiResult<StartWorkOrderResultDto>>(
+                "/api/WorkOrders/Start",
+                request
+            );
+
+            if (response?.IsSuccess == true)
+            {
+                await LoadWorkOrders();
+            }
+            else
+            {
+                pageError = response?.Error ?? "Failed to start work order";
+            }
+        }
+        catch (Exception ex)
+        {
+            pageError = ex.Message;
+        }
+        finally
+        {
+            isStarting = false;
+        }
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status.ToLower() switch
+        {
+            "pending" => "bg-secondary",
+            "inprogress" => "bg-warning",
+            "done" => "bg-success",
+            _ => "bg-secondary"
+        };
+    }
+}
+
+<style>
+    .page-container {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .page-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1f2937;
+        margin-bottom: 0.25rem;
+    }
+
+    .card {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+</style>
+

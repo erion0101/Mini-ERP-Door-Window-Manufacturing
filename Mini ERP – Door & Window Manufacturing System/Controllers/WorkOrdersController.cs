@@ -3,8 +3,10 @@ using Application.DTOs;
 using Application.PipelineBehaviors;
 using Domain.Entites;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Application.Features.Queries.Query;
 
 namespace Mini_ERP___Door___Window_Manufacturing_System.Controllers
 {
@@ -24,6 +26,7 @@ namespace Mini_ERP___Door___Window_Manufacturing_System.Controllers
         /// WorkOrder fillon me Status = Pending (materialet do të konsumohen kur StartWorkOrder quhet).
         /// </summary>
         [HttpPost("Create")]
+        [Authorize(Roles = "Manager,Menager")]
         [ProducesResponseType(typeof(Result<CreateWorkOrderResult>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(Result<CreateWorkOrderResult>), StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> CreateWorkOrder([FromBody] CreateWorkOrderCommand command, CancellationToken cancellationToken)
@@ -41,6 +44,7 @@ namespace Mini_ERP___Door___Window_Manufacturing_System.Controllers
         /// WorkOrder duhet të jetë në status Pending.
         /// </summary>
         [HttpPost("Start")]
+        [Authorize(Roles = "Manager,Menager")]
         [ProducesResponseType(typeof(Result<StartWorkOrderResult>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(Result<StartWorkOrderResult>), StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> StartWorkOrder([FromBody] StartWorkOrderCommand request, CancellationToken cancellationToken)
@@ -51,6 +55,25 @@ namespace Mini_ERP___Door___Window_Manufacturing_System.Controllers
             }
 
             var result = await _mediator.Send(request, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return BadRequest(result);
+            }
+
+            return Ok(result);
+        }
+
+        /// <summary>
+        /// Merr të gjitha WorkOrders (Manager/Worker).
+        /// </summary>
+        [HttpGet]
+        [Route("[action]")]
+        [Authorize(Roles = "Manager,Menager,Worker")]
+        [ProducesResponseType(typeof(Result<List<WorkOrderDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAllWorkOrders(CancellationToken cancellationToken)
+        {
+            var query = new GetAllWorkOrdersQuery();
+            var result = await _mediator.Send(query, cancellationToken);
             if (!result.IsSuccess)
             {
                 return BadRequest(result);

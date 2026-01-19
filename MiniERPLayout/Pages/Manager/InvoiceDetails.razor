@@ -1,0 +1,336 @@
+@page "/manager/invoices/{InvoiceId:guid}"
+@using Microsoft.AspNetCore.Authorization
+@layout ManagerLayout
+@attribute [Authorize(Roles = "Manager,Menager")]
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@* NOTE: printing is triggered via native window.print() to avoid popup blockers *@
+
+<PageTitle>Invoice - MiniERP</PageTitle>
+
+<div class="page-container">
+    <div class="page-header mb-3">
+        <div>
+            <h2>Invoice</h2>
+            <p class="text-muted">Print-ready invoice view</p>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-secondary" @onclick="GoBack">Back</button>
+            @if (isLoading || invoice == null)
+            {
+                <button class="btn btn-primary" disabled>🖨️ Print</button>
+            }
+            else
+            {
+                <button class="btn btn-primary" onclick="window.print()">🖨️ Print</button>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="text-center py-4">
+            <div class="spinner-border" role="status"></div>
+        </div>
+    }
+    else if (invoice != null)
+    {
+        <div id="invoice-content" class="invoice-sheet">
+            <div class="invoice-top">
+                <div class="invoice-from">
+                    <div class="fw-bold">@CompanyName</div>
+                    <div>@CompanyAddressLine1</div>
+                    <div>@CompanyAddressLine2</div>
+                </div>
+
+                <div class="invoice-title">
+                    <div class="invoice-title-text">INVOICE</div>
+                </div>
+            </div>
+
+            <div class="invoice-mid">
+                <div class="invoice-to">
+                    <div class="fw-bold">@invoice.CustomerName</div>
+                    @if (!string.IsNullOrWhiteSpace(invoice.CustomerAddress))
+                    {
+                        <div>@invoice.CustomerAddress</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(invoice.CustomerEmail))
+                    {
+                        <div>@invoice.CustomerEmail</div>
+                    }
+                </div>
+
+                <div class="invoice-meta">
+                    <div class="meta-row">
+                        <div class="meta-label">Invoice #</div>
+                        <div class="meta-value">@invoice.InvoiceNumber</div>
+                    </div>
+                    <div class="meta-row">
+                        <div class="meta-label">Invoice Date</div>
+                        <div class="meta-value">@invoice.InvoiceDate.ToString("MM/dd/yyyy")</div>
+                    </div>
+                    <div class="meta-row">
+                        <div class="meta-label">Due Date</div>
+                        <div class="meta-value">@invoice.DueDate.ToString("MM/dd/yyyy")</div>
+                    </div>
+                    <div class="meta-row">
+                        <div class="meta-label">Order #</div>
+                        <div class="meta-value">@invoice.OrderNumber</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="invoice-table">
+                <table class="table table-bordered">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 120px;">Item</th>
+                            <th>Description</th>
+                            <th style="width: 140px;" class="text-end">Unit Price</th>
+                            <th style="width: 120px;" class="text-end">Quantity</th>
+                            <th style="width: 140px;" class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in invoice.Lines)
+                        {
+                            <tr>
+                                <td>@line.Item</td>
+                                <td>@line.Description</td>
+                                <td class="text-end">@line.UnitPrice.ToString("F2")</td>
+                                <td class="text-end">@line.Quantity.ToString("F2")</td>
+                                <td class="text-end">@line.Amount.ToString("F2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="invoice-bottom">
+                <div class="invoice-notes">
+                    <div class="fw-bold text-decoration-underline">NOTES:</div>
+                    <div class="mt-2">
+                        @(string.IsNullOrWhiteSpace(invoice.Notes) ? "Thank you for your business." : invoice.Notes)
+                    </div>
+                </div>
+
+                <div class="invoice-totals">
+                    <div class="totals-row">
+                        <div class="totals-label">Subtotal</div>
+                        <div class="totals-value">@invoice.SubTotal.ToString("F2")</div>
+                    </div>
+                    @if (invoice.DiscountAmount > 0)
+                    {
+                        <div class="totals-row">
+                            <div class="totals-label">Discount</div>
+                            <div class="totals-value">-@invoice.DiscountAmount.ToString("F2")</div>
+                        </div>
+                    }
+                    @if (invoice.TaxAmount > 0)
+                    {
+                        <div class="totals-row">
+                            <div class="totals-label">Tax</div>
+                            <div class="totals-value">@invoice.TaxAmount.ToString("F2")</div>
+                        </div>
+                    }
+                    <div class="totals-row totals-strong">
+                        <div class="totals-label">Total</div>
+                        <div class="totals-value">@invoice.TotalAmount.ToString("F2")</div>
+                    </div>
+                    <div class="totals-row">
+                        <div class="totals-label">Amount Paid</div>
+                        <div class="totals-value">@invoice.PaidAmount.ToString("F2")</div>
+                    </div>
+                    <div class="totals-row totals-balance">
+                        <div class="totals-label">Balance Due</div>
+                        <div class="totals-value">@invoice.BalanceAmount.ToString("F2")</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid InvoiceId { get; set; }
+
+    // Simple placeholders for the invoice header (later can be moved to appsettings)
+    private string CompanyName = "MiniERP - Door & Window Manufacturing";
+    private string CompanyAddressLine1 = "Lipjan, Kosovo";
+    private string CompanyAddressLine2 = "support@minierp.local";
+
+    private bool isLoading = false;
+    private string? error;
+    private InvoiceDetailsDto? invoice;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadInvoice();
+    }
+
+    private async Task LoadInvoice()
+    {
+        isLoading = true;
+        error = null;
+
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResult<InvoiceDetailsDto>>($"/api/Invoice/GetInvoiceById/{InvoiceId}");
+            if (response?.IsSuccess == true && response.Value != null)
+            {
+                invoice = response.Value;
+            }
+            else
+            {
+                error = response?.Error ?? "Invoice not found";
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/manager/invoices");
+    }
+}
+
+<style>
+    .page-container {
+        max-width: 1100px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .page-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #111827;
+        margin-bottom: 0.25rem;
+    }
+
+    .invoice-sheet {
+        background: white;
+        padding: 2rem;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+    }
+
+    .invoice-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 2.5rem;
+    }
+
+    .invoice-title-text {
+        font-size: 2.25rem;
+        letter-spacing: 0.5rem;
+        font-weight: 700;
+    }
+
+    .invoice-mid {
+        display: flex;
+        justify-content: space-between;
+        gap: 2rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .invoice-meta {
+        min-width: 320px;
+    }
+
+    .meta-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.35rem 0;
+    }
+
+    .meta-label {
+        font-weight: 600;
+    }
+
+    .meta-value {
+        font-weight: 600;
+    }
+
+    .invoice-bottom {
+        display: flex;
+        justify-content: space-between;
+        gap: 2rem;
+        margin-top: 2rem;
+    }
+
+    .invoice-notes {
+        flex: 1;
+        min-height: 140px;
+        border: 1px solid #e5e7eb;
+        padding: 1rem;
+    }
+
+    .invoice-totals {
+        width: 360px;
+        border: 1px solid #e5e7eb;
+        padding: 1rem;
+    }
+
+    .totals-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.4rem 0;
+    }
+
+    .totals-strong {
+        font-weight: 800;
+        border-top: 1px solid #e5e7eb;
+        margin-top: 0.25rem;
+        padding-top: 0.6rem;
+    }
+
+    .totals-balance {
+        font-weight: 800;
+        border-top: 1px solid #e5e7eb;
+        margin-top: 0.25rem;
+        padding-top: 0.6rem;
+    }
+
+    @@media print {
+        /* Hide app chrome when printing */
+        .admin-sidebar,
+        .admin-top-row {
+            display: none !important;
+        }
+        .admin-main {
+            margin-left: 0 !important;
+        }
+        .page-header {
+            display: none !important;
+        }
+        .invoice-sheet {
+            border: none;
+            border-radius: 0;
+            padding: 0;
+        }
+        body {
+            background: white !important;
+        }
+    }
+</style>
+

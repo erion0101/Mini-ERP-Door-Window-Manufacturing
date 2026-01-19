@@ -1,0 +1,154 @@
+@page "/manager/invoices"
+@using Microsoft.AspNetCore.Authorization
+@layout ManagerLayout
+@attribute [Authorize(Roles = "Manager,Menager")]
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Manager Invoices - MiniERP</PageTitle>
+
+<div class="page-container">
+    <div class="page-header mb-4">
+        <div>
+            <h2>Invoices</h2>
+            <p class="text-muted">View generated invoices</p>
+        </div>
+        <button class="btn btn-primary" @onclick="LoadInvoices" disabled="@isLoading">🔄 Refresh</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(pageError))
+    {
+        <div class="alert alert-danger">@pageError</div>
+    }
+
+    <div class="card">
+        <div class="card-body">
+            @if (isLoading)
+            {
+                <div class="text-center py-4">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Invoice #</th>
+                                <th>Order #</th>
+                                <th>Customer</th>
+                                <th>Date</th>
+                                <th>Due</th>
+                                <th>Total</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (invoices == null || invoices.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="8" class="text-center text-muted">No invoices found</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var inv in invoices)
+                                {
+                                    <tr>
+                                        <td>@inv.InvoiceNumber</td>
+                                        <td>@inv.OrderNumber</td>
+                                        <td>@inv.CustomerName</td>
+                                        <td>@inv.InvoiceDate.ToString("MMM dd, yyyy")</td>
+                                        <td>@inv.DueDate.ToString("MMM dd, yyyy")</td>
+                                        <td>@inv.TotalAmount.ToString("C")</td>
+                                        <td><span class="badge bg-secondary">@inv.PaymentStatus</span></td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-primary" @onclick="() => ViewInvoice(inv.Id)">
+                                                View / Print
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<InvoiceDto>? invoices;
+    private bool isLoading = false;
+    private string? pageError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadInvoices();
+    }
+
+    private async Task LoadInvoices()
+    {
+        isLoading = true;
+        pageError = null;
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResult<List<InvoiceDto>>>("/api/Invoice/GetAllInvoices");
+            if (response?.IsSuccess == true && response.Value != null)
+            {
+                invoices = response.Value;
+            }
+            else
+            {
+                invoices = new List<InvoiceDto>();
+                pageError = response?.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            invoices = new List<InvoiceDto>();
+            pageError = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ViewInvoice(Guid invoiceId)
+    {
+        Navigation.NavigateTo($"/manager/invoices/{invoiceId}");
+    }
+}
+
+<style>
+    .page-container {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .page-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1f2937;
+        margin-bottom: 0.25rem;
+    }
+
+    .card {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+</style>
+

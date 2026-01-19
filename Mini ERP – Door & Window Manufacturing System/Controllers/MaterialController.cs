@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Application.Features.Commands.Command;
 using Application.Features.Queries.Query;
 using Application.DTOs;
@@ -26,6 +27,7 @@ public class MaterialController : ControllerBase
     /// </summary>
     [HttpGet]
     [Route("[action]")]
+    [Authorize(Roles = "Admin,Manager,Menager")]
     [ProducesResponseType(typeof(Result<List<MaterialDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAllMaterials(CancellationToken cancellationToken)
     {
@@ -42,6 +44,7 @@ public class MaterialController : ControllerBase
    
     [HttpPost]
     [Route("[action]")]
+    [Authorize(Roles = "Admin")]
     [ProducesResponseType(typeof(Result<CreateMaterialResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(Result<CreateMaterialResult>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateMaterial([FromBody] CreateMaterialCommand command, CancellationToken cancellationToken)
@@ -59,6 +62,7 @@ public class MaterialController : ControllerBase
     /// </summary>
     [HttpPut]
     [Route("[action]")]
+    [Authorize(Roles = "Admin")]
     [ProducesResponseType(typeof(Result<UpdateMaterialResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(Result<UpdateMaterialResult>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> UpdateMaterial([FromBody] UpdateMaterialCommand command, CancellationToken cancellationToken)
@@ -76,6 +80,7 @@ public class MaterialController : ControllerBase
     /// </summary>
     [HttpPost]
     [Route("[action]")]
+    [Authorize(Roles = "Manager,Menager")]
     [ProducesResponseType(typeof(Result<CreateStockTransactionResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(Result<CreateStockTransactionResult>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateStockTransaction([FromBody] CreateStockTransactionCommand command, CancellationToken cancellationToken)

@@ -76,8 +76,23 @@
                     jwtAuthProvider.NotifyUserAuthentication();
                 }
 
-                // Navigate to dashboard
-                Navigation.NavigateTo("/admin/dashboard");
+                // Navigate to dashboard based on role
+                var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+                var user = authState.User;
+
+                if (user.IsInRole("Admin"))
+                {
+                    Navigation.NavigateTo("/admin/dashboard");
+                }
+                else if (user.IsInRole("Manager") || user.IsInRole("Menager"))
+                {
+                    Navigation.NavigateTo("/manager/dashboard");
+                }
+                else
+                {
+                    // Worker fallback
+                    Navigation.NavigateTo("/admin/production");
+                }
             }
             else
             {

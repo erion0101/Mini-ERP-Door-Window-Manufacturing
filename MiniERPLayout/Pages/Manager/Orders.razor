@@ -172,9 +172,236 @@
                         </div>
                     </div>
                 }
+
+                <hr />
+                <h6 class="mb-2">Order Items</h6>
+
+                @if (!string.IsNullOrEmpty(itemsError))
+                {
+                    <div class="alert alert-danger">@itemsError</div>
+                }
+
+                @if (isLoadingItems)
+                {
+                    <div class="text-center py-2">
+                        <div class="spinner-border spinner-border-sm" role="status"></div>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex justify-content-end mb-2">
+                        <button class="btn btn-sm btn-primary"
+                                style="position: relative; z-index: 10; pointer-events: auto;"
+                                @onclick="PromptMoveOrderToWorkOrders">
+                            Move Order to WorkOrders
+                        </button>
+                    </div>
+                    <div class="text-muted mb-2" style="font-size: 0.8rem;">
+                        Click debug: MoveOrder clicks = <strong>@moveOrderClickCount</strong>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th class="text-end">Qty</th>
+                                    <th class="text-end">Total</th>
+                                    <th>WorkOrder</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (orderItems == null || orderItems.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="4" class="text-center text-muted">No items found for this order</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var item in orderItems)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold">@item.ProductName</div>
+                                                <small class="text-muted">@item.ProductCode</small>
+                                            </td>
+                                            <td class="text-end">@item.Quantity</td>
+                                            <td class="text-end">@item.TotalAmount.ToString("C")</td>
+                                            <td>
+                                                @if (item.HasWorkOrder)
+                                                {
+                                                    <span class="badge bg-success">@item.WorkOrderNumber</span>
+                                                    <small class="d-block text-muted">@item.WorkOrderStatus</small>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">—</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" @onclick="CloseViewModal">Close</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Move Order -> WorkOrders Modal (create WorkOrders for multiple items) -->
+@if (showMoveOrderModal && selectedOrder != null)
+{
+    <div class="modal-backdrop" @onclick="CloseMoveOrderModal"></div>
+    <div class="modal-container">
+        <div class="modal-content" style="max-width: 980px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Move Order to WorkOrders - @selectedOrder.OrderNumber</h5>
+                <button type="button" class="btn-close" @onclick="CloseMoveOrderModal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(moveOrderError))
+                {
+                    <div class="alert alert-danger">@moveOrderError</div>
+                }
+
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Default Department</label>
+                        <InputSelect @bind-Value="defaultDepartmentId" class="form-select">
+                            <option value="@Guid.Empty">-- Select Department --</option>
+                            @foreach (var d in departments)
+                            {
+                                <option value="@d.Id">@d.Code - @d.Name</option>
+                            }
+                        </InputSelect>
+                        <small class="text-muted">Will prefill rows; you can change per product.</small>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Default Employee (Worker)</label>
+                        <InputSelect @bind-Value="defaultEmployeeId" class="form-select">
+                            <option value="">-- Unassigned --</option>
+                            @foreach (var u in workerUsers)
+                            {
+                                <option value="@u.Id">@u.FullName</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Default Priority</label>
+                        <InputSelect @bind-Value="defaultPriority" class="form-select">
+                            <option value="1">Low</option>
+                            <option value="2">Medium</option>
+                            <option value="3">High</option>
+                            <option value="4">Urgent</option>
+                        </InputSelect>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Default Notes</label>
+                    <textarea class="form-control" rows="2" @bind="defaultNotes"></textarea>
+                </div>
+
+                <div class="d-flex justify-content-end mb-2">
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="ApplyDefaultsToAll" disabled="@isMovingOrder">
+                        Apply defaults to all
+                    </button>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th style="width: 56px;">Create</th>
+                                <th>Product</th>
+                                <th class="text-end">Qty</th>
+                                <th style="min-width: 220px;">Department</th>
+                                <th style="min-width: 220px;">Employee</th>
+                                <th style="width: 140px;">Priority</th>
+                                <th>Notes</th>
+                                <th>WorkOrder</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in moveRows)
+                            {
+                                <tr>
+                                    <td>
+                                        <InputCheckbox @bind-Value="row.Create" class="form-check-input" disabled="@row.Disabled" />
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">@row.ProductName</div>
+                                        <small class="text-muted">@row.ProductCode</small>
+                                    </td>
+                                    <td class="text-end">@row.Quantity</td>
+                                    <td>
+                                        <InputSelect @bind-Value="row.DepartmentId" class="form-select form-select-sm" disabled="@(!row.Create || row.Disabled)">
+                                            <option value="@Guid.Empty">-- Select --</option>
+                                            @foreach (var d in departments)
+                                            {
+                                                <option value="@d.Id">@d.Code - @d.Name</option>
+                                            }
+                                        </InputSelect>
+                                    </td>
+                                    <td>
+                                        <InputSelect @bind-Value="row.EmployeeId" class="form-select form-select-sm" disabled="@(!row.Create || row.Disabled)">
+                                            <option value="">-- Unassigned --</option>
+                                            @foreach (var u in workerUsers)
+                                            {
+                                                <option value="@u.Id">@u.FullName</option>
+                                            }
+                                        </InputSelect>
+                                    </td>
+                                    <td>
+                                        <InputSelect @bind-Value="row.Priority" class="form-select form-select-sm" disabled="@(!row.Create || row.Disabled)">
+                                            <option value="1">Low</option>
+                                            <option value="2">Medium</option>
+                                            <option value="3">High</option>
+                                            <option value="4">Urgent</option>
+                                        </InputSelect>
+                                    </td>
+                                    <td>
+                                        <input class="form-control form-control-sm"
+                                               @bind="row.Notes"
+                                               disabled="@(!row.Create || row.Disabled)" />
+                                    </td>
+                                    <td>
+                                        @if (row.Disabled)
+                                        {
+                                            <span class="badge bg-success">@row.WorkOrderNumber</span>
+                                            <small class="d-block text-muted">@row.WorkOrderStatus</small>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseMoveOrderModal" disabled="@isMovingOrder">Cancel</button>
+                <button class="btn btn-success"
+                        style="position: relative; z-index: 10; pointer-events: auto;"
+                        @onclick="MoveOrderToWorkOrders"
+                        disabled="@isMovingOrder">
+                    @if (isMovingOrder)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    Create WorkOrders
+                </button>
+                <div class="text-muted" style="font-size: 0.8rem; margin-left: 8px; align-self: center;">
+                    Clicks: <strong>@createWorkOrdersClickCount</strong>
+                </div>
             </div>
         </div>
     </div>
@@ -260,6 +487,9 @@
     private OrderDto? selectedOrderForAction;
     private bool isLoading = false;
     private bool showViewModal = false;
+    private bool isLoadingItems = false;
+    private List<OrderItemDto> orderItems = new();
+    private string? itemsError;
 
     private string? pageError;
     private string? actionError;
@@ -271,9 +501,43 @@
     private DateTime? invoiceDueDate = DateTime.UtcNow.Date.AddDays(30);
     private string? invoiceNotes;
 
+    private bool showMoveOrderModal = false;
+    private bool isMovingOrder = false;
+    private string? moveOrderError;
+    private List<MoveOrderRowVm> moveRows = new();
+    private Guid defaultDepartmentId = Guid.Empty;
+    private Guid? defaultEmployeeId = null;
+    private int defaultPriority = 2;
+    private string? defaultNotes;
+    private int moveOrderClickCount = 0;
+    private int createWorkOrdersClickCount = 0;
+
+    private List<DepartmentDto> departments = new();
+    private List<UserDto> workerUsers = new();
+
+
     protected override async Task OnInitializedAsync()
     {
+        await LoadDepartmentsAndWorkers();
         await LoadOrders();
+    }
+
+    private async Task LoadDepartmentsAndWorkers()
+    {
+        try
+        {
+            var deptsTask = ApiService.GetAsync<ApiResult<List<DepartmentDto>>>("/api/Department/GetAllDepartments");
+            var usersTask = ApiService.GetAsync<ApiResult<List<UserDto>>>("/api/User/GetAllUsers");
+            await Task.WhenAll(deptsTask, usersTask);
+
+            departments = (await deptsTask)?.Value ?? new List<DepartmentDto>();
+            var users = (await usersTask)?.Value ?? new List<UserDto>();
+            workerUsers = users.Where(u => u.Roles?.Any(r => string.Equals(r, "Worker", StringComparison.OrdinalIgnoreCase)) == true).ToList();
+        }
+        catch
+        {
+            // optional: ignore, handled in modal validation
+        }
     }
 
     private async Task LoadOrders()
@@ -316,6 +580,7 @@
             {
                 selectedOrder = response.Value;
                 showViewModal = true;
+                await LoadOrderItems(orderId);
             }
         }
         catch
@@ -323,10 +588,178 @@
         }
     }
 
+    private async Task LoadOrderItems(Guid orderId)
+    {
+        isLoadingItems = true;
+        itemsError = null;
+        orderItems = new List<OrderItemDto>();
+        try
+        {
+            var resp = await ApiService.GetAsync<ApiResult<List<OrderItemDto>>>($"/api/Order/GetOrderItems/{orderId}");
+            if (resp?.IsSuccess == true && resp.Value != null)
+            {
+                orderItems = resp.Value;
+            }
+            else
+            {
+                itemsError = resp?.Error ?? "Failed to load order items";
+            }
+        }
+        catch (Exception ex)
+        {
+            itemsError = ex.Message;
+        }
+        finally
+        {
+            isLoadingItems = false;
+        }
+    }
+
     private void CloseViewModal()
     {
         showViewModal = false;
         selectedOrder = null;
+        orderItems = new List<OrderItemDto>();
+        itemsError = null;
+    }
+
+    private void PromptMoveOrderToWorkOrders()
+    {
+        moveOrderClickCount++;
+        if (selectedOrder == null) return;
+        if (orderItems == null || orderItems.Count == 0)
+        {
+            itemsError = "No order items loaded yet. Please wait for items to load, or re-open the order.";
+            return;
+        }
+
+        moveOrderError = null;
+        defaultDepartmentId = departments.Count == 1 ? departments[0].Id : Guid.Empty;
+        defaultEmployeeId = null;
+        defaultPriority = 2;
+        defaultNotes = null;
+
+        moveRows = orderItems.Select(i => new MoveOrderRowVm
+        {
+            OrderItemId = i.Id,
+            ProductCode = i.ProductCode,
+            ProductName = i.ProductName,
+            Quantity = i.Quantity,
+            Disabled = i.HasWorkOrder,
+            Create = !i.HasWorkOrder,
+            DepartmentId = Guid.Empty,
+            EmployeeId = null,
+            Priority = 2,
+            Notes = null,
+            WorkOrderNumber = i.WorkOrderNumber,
+            WorkOrderStatus = i.WorkOrderStatus
+        }).ToList();
+
+        if (defaultDepartmentId != Guid.Empty)
+        {
+            ApplyDefaultsToAll();
+        }
+
+        showMoveOrderModal = true;
+    }
+
+    private void CloseMoveOrderModal()
+    {
+        showMoveOrderModal = false;
+        moveOrderError = null;
+        moveRows = new List<MoveOrderRowVm>();
+    }
+
+    private void ApplyDefaultsToAll()
+    {
+        foreach (var r in moveRows.Where(r => !r.Disabled))
+        {
+            r.DepartmentId = defaultDepartmentId;
+            r.EmployeeId = defaultEmployeeId;
+            r.Priority = defaultPriority;
+            r.Notes = defaultNotes;
+        }
+    }
+
+    private async Task MoveOrderToWorkOrders()
+    {
+        createWorkOrdersClickCount++;
+        if (selectedOrder == null) return;
+
+        isMovingOrder = true;
+        moveOrderError = null;
+
+        try
+        {
+            var toCreate = moveRows.Where(r => r.Create && !r.Disabled).ToList();
+            if (toCreate.Count == 0)
+            {
+                moveOrderError = "No items selected.";
+                return;
+            }
+
+            var errors = new List<string>();
+            foreach (var row in toCreate)
+            {
+                if (row.DepartmentId == Guid.Empty)
+                {
+                    errors.Add($"Department is required for product {row.ProductCode}.");
+                    continue;
+                }
+
+                var req = new CreateWorkOrderRequest
+                {
+                    OrderItemId = row.OrderItemId,
+                    DepartmentId = row.DepartmentId,
+                    EmployeeId = row.EmployeeId,
+                    Priority = row.Priority,
+                    Notes = row.Notes
+                };
+
+                var resp = await ApiService.PostAsync<CreateWorkOrderRequest, ApiResult<CreateWorkOrderResultDto>>(
+                    "/api/WorkOrders/Create",
+                    req
+                );
+
+                if (resp?.IsSuccess != true)
+                {
+                    errors.Add($"{row.ProductCode}: {resp?.Error ?? "Failed"}");
+                }
+            }
+
+            if (errors.Any())
+            {
+                moveOrderError = string.Join("\n", errors);
+                return;
+            }
+
+            CloseMoveOrderModal();
+            await LoadOrderItems(selectedOrder.Id);
+        }
+        catch (Exception ex)
+        {
+            moveOrderError = ex.Message;
+        }
+        finally
+        {
+            isMovingOrder = false;
+        }
+    }
+
+    private class MoveOrderRowVm
+    {
+        public Guid OrderItemId { get; set; }
+        public string ProductCode { get; set; } = string.Empty;
+        public string ProductName { get; set; } = string.Empty;
+        public decimal Quantity { get; set; }
+        public bool Disabled { get; set; }
+        public bool Create { get; set; }
+        public Guid DepartmentId { get; set; }
+        public Guid? EmployeeId { get; set; }
+        public int Priority { get; set; } = 2;
+        public string? Notes { get; set; }
+        public string? WorkOrderNumber { get; set; }
+        public string? WorkOrderStatus { get; set; }
     }
 
     private void CreateOrder()

@@ -64,6 +64,27 @@ public class OrderController : ControllerBase
     }
 
     /// <summary>
+    /// Merr OrderItems për një Order (me info të Product dhe nëse ka WorkOrder).
+    /// </summary>
+    [HttpGet]
+    [Route("[action]/{orderId:guid}")]
+    [Authorize(Roles = "Admin,Manager,Menager")]
+    [ProducesResponseType(typeof(Result<List<OrderItemDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(Result<List<OrderItemDto>>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetOrderItems(Guid orderId, CancellationToken cancellationToken)
+    {
+        var query = new GetOrderItemsByOrderIdQuery(orderId);
+        var result = await _mediator.Send(query, cancellationToken);
+
+        if (!result.IsSuccess)
+        {
+            return BadRequest(result);
+        }
+
+        return Ok(result);
+    }
+
+    /// <summary>
     /// Krijo një Order të ri (porosi nga Customer).
     /// OrderNumber gjenerohet automatikisht.
     /// </summary>

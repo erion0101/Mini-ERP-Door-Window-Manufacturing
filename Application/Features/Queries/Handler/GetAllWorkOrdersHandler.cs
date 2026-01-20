@@ -38,7 +38,10 @@ public class GetAllWorkOrdersHandler : IRequestHandler<GetAllWorkOrdersQuery, Re
             Priority = wo.Priority,
             CreatedDate = wo.CreatedDate,
             StartDate = wo.StartDate,
-            ExpectedCompletionDate = wo.ExpectedCompletionDate
+            ExpectedCompletionDate = wo.ExpectedCompletionDate,
+            CompletionDate = wo.CompletionDate,
+            ActualHours = wo.ActualHours,
+            Notes = wo.Notes
         }).ToList();
 
         return Result<List<WorkOrderDto>>.Success(dtos);

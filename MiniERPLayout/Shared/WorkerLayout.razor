@@ -1,0 +1,18 @@
+@inherits LayoutComponentBase
+
+<div class="admin-page">
+    <div class="admin-sidebar">
+        <WorkerNavMenu />
+    </div>
+
+    <main class="admin-main">
+        <div class="admin-top-row">
+            <Header />
+        </div>
+
+        <article class="admin-content">
+            @Body
+        </article>
+    </main>
+</div>
+

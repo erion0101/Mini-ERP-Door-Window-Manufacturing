@@ -14,5 +14,8 @@ public class WorkOrderDto
     public DateTime CreatedDate { get; set; }
     public DateTime? StartDate { get; set; }
     public DateTime? ExpectedCompletionDate { get; set; }
+    public DateTime? CompletionDate { get; set; }
+    public decimal? ActualHours { get; set; }
+    public string? Notes { get; set; }
 }
 

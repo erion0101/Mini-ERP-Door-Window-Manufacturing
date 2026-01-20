@@ -20,7 +20,14 @@
             </NavLink>
         </AuthorizeView>
 
-        <AuthorizeView Roles="Manager,Worker">
+        <AuthorizeView Roles="Worker">
+            <NavLink href="/worker/production" class="nav-link">
+                <span class="nav-icon">🏭</span>
+                Work Orders
+            </NavLink>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Manager,Menager">
             <NavLink href="/admin/production" class="nav-link">
                 <span class="nav-icon">🏭</span>
                 Production

@@ -1,0 +1,396 @@
+@page "/worker/production"
+@using Microsoft.AspNetCore.Authorization
+@layout WorkerLayout
+@attribute [Authorize(Roles = "Worker")]
+@inject ApiService ApiService
+
+<PageTitle>Worker Work Orders - MiniERP</PageTitle>
+
+<div class="page-container">
+    <div class="page-header mb-4">
+        <div>
+            <h2>Work Orders</h2>
+            <p class="text-muted">Update notes/hours and mark work orders as done</p>
+        </div>
+        <button class="btn btn-primary" @onclick="LoadWorkOrders" disabled="@isLoading">
+            <span>🔄</span> Refresh
+        </button>
+    </div>
+    @if (!string.IsNullOrEmpty(pageError))
+    {
+        <div class="alert alert-danger">@pageError</div>
+    }
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success">@successMessage</div>
+    }
+
+    <div class="card">
+        <div class="card-body">
+            @if (isLoading)
+            {
+                <div class="text-center py-4">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Work Order</th>
+                                <th>Order</th>
+                                <th>Product</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th>Expected</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (workOrders == null || workOrders.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted">
+                                        No assigned work orders found. Ask your manager to assign you as Employee when creating the WorkOrder.
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var wo in workOrders)
+                                {
+                                    <tr>
+                                        <td>@wo.WorkOrderNumber</td>
+                                        <td>@wo.OrderNumber</td>
+                                        <td>@wo.ProductName</td>
+                                        <td><span class="badge @GetStatusBadgeClass(wo.Status)">@wo.Status</span></td>
+                                        <td>@wo.CreatedDate.ToString("MMM dd, yyyy")</td>
+                                        <td>@(wo.ExpectedCompletionDate?.ToString("MMM dd, yyyy") ?? "N/A")</td>
+                                        <td>
+                                            <div class="d-flex gap-2">
+                                                <button class="btn btn-sm btn-outline-secondary"
+                                                        @onclick="() => ViewDetails(wo.Id)">
+                                                    View
+                                                </button>
+                                                <button class="btn btn-sm btn-primary"
+                                                        disabled="@isUpdating"
+                                                        @onclick="() => OpenUpdateModal(wo)">
+                                                    Update
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@if (showUpdateModal && selectedWorkOrder != null)
+{
+    <div class="modal-backdrop" @onclick="CloseUpdateModal"></div>
+    <div class="modal-container">
+        <div class="modal-content" style="max-width: 620px;">
+            <div class="modal-header">
+                <h5 class="modal-title">@modalTitle</h5>
+                <button type="button" class="btn-close" @onclick="CloseUpdateModal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">Actual Hours</label>
+                    <InputNumber @bind-Value="updateRequest.ActualHours" class="form-control" step="0.25" />
+                    <small class="text-muted">Optional. Enter hours spent (e.g. 2.5)</small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Notes</label>
+                    <InputTextArea @bind-Value="updateRequest.Notes" class="form-control" rows="4" />
+                    <small class="text-muted">Optional. Add work notes / progress.</small>
+                </div>
+
+                <div class="form-check mb-3">
+                    <InputCheckbox @bind-Value="markAsDone" class="form-check-input" id="markDone" disabled="@IsSelectedPending" />
+                    <label class="form-check-label" for="markDone">Mark as Done</label>
+                    @if (IsSelectedPending)
+                    {
+                        <small class="d-block text-muted">This WorkOrder is Pending. Only Manager can Start it.</small>
+                    }
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseUpdateModal" disabled="@isUpdating">Cancel</button>
+                <button class="btn btn-success" @onclick="SubmitUpdate" disabled="@isUpdating">
+                    @if (isUpdating)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                        <span>Saving...</span>
+                    }
+                    else
+                    {
+                        <span>Save</span>
+                    }
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<WorkOrderDto>? workOrders;
+    private bool isLoading = false;
+    private bool isUpdating = false;
+    private string? pageError;
+    private string? successMessage;
+
+    private bool showUpdateModal = false;
+    private string modalTitle = "Update Work Order";
+    private WorkOrderDto? selectedWorkOrder;
+    private bool markAsDone = false;
+    private UpdateWorkOrderRequest updateRequest = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWorkOrders();
+    }
+
+    private async Task LoadWorkOrders()
+    {
+        isLoading = true;
+        pageError = null;
+        successMessage = null;
+
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResult<List<WorkOrderDto>>>("/api/WorkOrders/GetMyWorkOrders");
+            if (response?.IsSuccess == true && response.Value != null)
+            {
+                // Worker: show all assigned work orders (Pending/InProgress/Done).
+                // Update action is blocked by backend for Pending and will be disabled in UI.
+                workOrders = response.Value
+                    .OrderByDescending(w => w.CreatedDate)
+                    .ToList();
+            }
+            else
+            {
+                workOrders = new List<WorkOrderDto>();
+                pageError = response?.Error ?? "Failed to load work orders";
+            }
+        }
+        catch (Exception ex)
+        {
+            workOrders = new List<WorkOrderDto>();
+            pageError = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenUpdateModal(WorkOrderDto wo)
+    {
+        selectedWorkOrder = wo;
+        modalTitle = $"Update {wo.WorkOrderNumber}";
+        var isPending = string.Equals(wo.Status, "Pending", StringComparison.OrdinalIgnoreCase);
+        markAsDone = !isPending && string.Equals(wo.Status, "Done", StringComparison.OrdinalIgnoreCase);
+
+        updateRequest = new UpdateWorkOrderRequest
+        {
+            WorkOrderId = wo.Id,
+            ActualHours = wo.ActualHours,
+            Notes = wo.Notes,
+            Status = null
+        };
+
+        showUpdateModal = true;
+    }
+
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private void ViewDetails(Guid workOrderId)
+    {
+        Navigation.NavigateTo($"/worker/workorders/{workOrderId}");
+    }
+
+    private void CloseUpdateModal()
+    {
+        showUpdateModal = false;
+        selectedWorkOrder = null;
+        updateRequest = new UpdateWorkOrderRequest();
+        markAsDone = false;
+    }
+
+    private async Task SubmitUpdate()
+    {
+        if (selectedWorkOrder == null)
+        {
+            pageError = "No work order selected.";
+            return;
+        }
+
+        isUpdating = true;
+        pageError = null;
+        successMessage = null;
+
+        try
+        {
+            // Status: only send when user marks Done (3) and WorkOrder is not Pending.
+            updateRequest.Status = (markAsDone && !IsSelectedPending) ? 3 : null;
+
+            var response = await ApiService.PutAsync<UpdateWorkOrderRequest, ApiResult<UpdateWorkOrderResultDto>>(
+                "/api/WorkOrders/Update",
+                updateRequest
+            );
+
+            if (response?.IsSuccess == true && response.Value != null)
+            {
+                successMessage = response.Value.Message;
+                CloseUpdateModal();
+                await LoadWorkOrders();
+            }
+            else
+            {
+                pageError = response?.Error ?? "Failed to update work order";
+            }
+        }
+        catch (Exception ex)
+        {
+            pageError = ex.Message;
+        }
+        finally
+        {
+            isUpdating = false;
+        }
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status.ToLower() switch
+        {
+            "pending" => "bg-secondary",
+            "inprogress" => "bg-warning",
+            "done" => "bg-success",
+            _ => "bg-secondary"
+        };
+    }
+
+    private bool IsSelectedPending =>
+        selectedWorkOrder != null &&
+        string.Equals(selectedWorkOrder.Status, "Pending", StringComparison.OrdinalIgnoreCase);
+}
+
+<style>
+    .page-container {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .page-header h2 {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1f2937;
+        margin-bottom: 0.25rem;
+    }
+
+    .card {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    /* Keep table responsive clean */
+
+    /* Ensure modal is always above fixed sidebar/header */
+    .modal-backdrop {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.5);
+        z-index: 2000;
+    }
+
+    .modal-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 2010;
+    }
+
+    .modal-content {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+        width: 90%;
+        display: flex;
+        flex-direction: column;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+
+    .modal-header {
+        padding: 1.5rem;
+        border-bottom: 1px solid #e5e7eb;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .modal-title {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 600;
+    }
+
+    .modal-body {
+        padding: 1.5rem;
+    }
+
+    .modal-footer {
+        padding: 1rem 1.5rem;
+        border-top: 1px solid #e5e7eb;
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.5rem;
+    }
+
+    .btn-close {
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        cursor: pointer;
+        color: #6b7280;
+        padding: 0;
+        width: 30px;
+        height: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .btn-close:hover {
+        color: #1f2937;
+    }
+</style>
+
